@@ -1,0 +1,17 @@
+{
+ "vertices": 5647,
+ "triangulos": 9878,
+ "flotantes_por_vertice": 7,
+ "min": [
+  -0.925,
+  -2.36,
+  0.0
+ ],
+ "max": [
+  0.925,
+  2.36,
+  1.44
+ ],
+ "bytes_vertices": 158116,
+ "bytes_indices": 118536
+}

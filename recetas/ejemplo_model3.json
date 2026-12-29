@@ -1,0 +1,23 @@
+{
+ "modelo": "model3_2024_sp",
+ "fondo": {"tipo": "degradado", "color": "#0b1f3a", "color2": "#0e6e74", "angulo": 90},
+ "zonas": {
+  "capo": {"tipo": "color", "color": "#f2a007"},
+  "morro": {"tipo": "color", "color": "#14171c"},
+  "puerta_del_izq": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_izq"},
+  "puerta_tras_izq": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_izq"},
+  "puerta_del_der": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_der"},
+  "puerta_tras_der": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_der"},
+  "porton": {"tipo": "degradado", "paradas": [[0, "#0b1f3a"], [0.5, "#f2a007"], [1, "#0b1f3a"]], "angulo": 0},
+  "paragolpes_tras": {"tipo": "color", "color": "#14171c"}
+ },
+ "pegatinas": [
+  {"clase": "forma", "figura": "estrella", "color": "#ffffff",
+   "x": 162, "y": 435, "lado_px": 56, "nombre": "estrella en la puerta delantera izquierda"},
+  {"clase": "forma", "figura": "estrella", "color": "#ffffff",
+   "x": 866, "y": 435, "lado_px": 56, "nombre": "estrella en la puerta delantera derecha"},
+  {"clase": "numero", "texto": "7", "color_texto": "#14171c", "color_contorno": "#ffffff",
+   "x": 512, "y": 282, "lado_px": 150, "nombre": "dorsal del capo"},
+  {"clase": "forma", "figura": "damero", "x": 512, "y": 709, "lado_px": 110, "nombre": "damero del porton"}
+ ]
+}

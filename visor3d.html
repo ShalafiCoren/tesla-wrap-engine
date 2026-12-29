@@ -1,0 +1,1679 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>El coche en 3D — visor de wraps</title>
+<style>
+ :root{--f:#0d1117;--c:#161b22;--b:#30363d;--t:#e6edf3;--t2:#8b949e;--a:#58a6ff}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--f);color:var(--t);font:14px/1.45 "Segoe UI",system-ui,sans-serif;
+      display:flex;height:100vh;overflow:hidden}
+ /* el canvas mide 300x150 de fabrica y `flex:1` no le cambia el TAMANO DEL BUFFER,
+    solo la caja; sin esto se dibuja un coche diminuto en la esquina */
+ #lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+ #lienzo.arrastra{cursor:grabbing}
+ #lienzo.brocha{cursor:crosshair}
+ aside{width:340px;background:var(--c);border-left:1px solid var(--b);padding:14px;
+       overflow-y:auto;flex-shrink:0}
+ h1{font-size:15px;margin:0 0 4px}
+ p.n{color:var(--t2);font-size:12px;margin:0 0 12px}
+ label{display:block;font-size:12px;color:var(--t2);margin:9px 0 2px}
+ select,button{background:#21262d;color:var(--t);border:1px solid var(--b);
+               border-radius:6px;padding:6px 9px;font:inherit;width:100%}
+ button{cursor:pointer}
+ button:hover{border-color:var(--a)}
+ button:disabled{opacity:.4;cursor:default;border-color:var(--b)}
+ button.pri{background:var(--a);color:#06131f;border-color:var(--a);font-weight:600}
+ button.on{background:#2ea043;color:#04120a;border-color:#2ea043;font-weight:600}
+ .fila{display:flex;gap:6px;align-items:center}
+ .fila input[type=range]{flex:1}
+ .fila span{width:52px;text-align:right;color:var(--t2);font-variant-numeric:tabular-nums;font-size:12px}
+ .caja{border:1px solid var(--b);border-radius:8px;padding:10px;margin-bottom:12px}
+ .caja h2{font-size:13px;margin:0 0 6px;color:var(--a)}
+ .caja.viva{border-color:#2ea043}
+ #aviso{position:absolute;left:14px;top:12px;max-width:520px;background:rgba(13,17,23,.86);
+        border:1px solid var(--b);border-radius:8px;padding:8px 11px;font-size:12px;color:var(--t2)}
+ #aviso b{color:var(--t)}
+ #err{color:#f85149;font-size:12px;white-space:pre-wrap}
+ .sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+ .lin{display:flex;align-items:center;gap:2px}
+ .lin b{margin-left:auto;color:var(--t2);font-weight:400;font-variant-numeric:tabular-nums}
+ .lin.yo{color:var(--a);font-weight:600}
+ .leyenda{font-size:11.5px;color:var(--t2);line-height:1.6;margin:8px 0 0}
+ .leyenda i{font-style:normal;color:var(--t)}
+ kbd{background:#21262d;border:1px solid var(--b);border-radius:4px;padding:0 4px;font-size:11px}
+</style>
+</head>
+<body>
+<div style="flex:1;position:relative"><canvas id="lienzo"></canvas>
+  <div id="aviso"><b>Arrastra para girar</b>, rueda para acercar. El vinilo se
+    <b>proyecta</b> pieza a pieza desde el rectángulo que tiene asignado: si una pieza
+    está mal puesta, la eliges a la derecha, la mueves y la giras hasta que cuadre.</div>
+</div>
+<aside>
+  <h1>El coche en 3D</h1>
+  <!-- el numero lo escribe `cargaMalla` con lo que diga la malla que ha llegado:
+       aqui puesto a mano decia 90.000 cuando ya eran 400.000 -->
+  <p class="n" id="cab">El wrap es el mismo PNG que va al USB.</p>
+
+  <div class="caja">
+    <h2>Ver</h2>
+    <label>Qué se pinta</label>
+    <select id="modo">
+      <option value="0">El diseño</option>
+      <option value="1">Cada pieza, con marcas</option>
+      <option value="3">SOLO la pieza elegida</option>
+      <option value="2">Solo la chapa, sin vinilo</option>
+    </select>
+    <!-- APAGADO DE FABRICA. Es una ayuda para COLOCAR, no para ver como queda:
+         encendido raya de magenta el borde de cada pieza y tapa el diseno. -->
+    <label><input type="checkbox" id="filo" style="width:auto;margin-right:6px">
+      Dibujar el <b>filo del vinilo</b></label>
+    <p class="leyenda" id="leyenda">
+      <i>▲ flecha blanca</i> — hacia arriba en la pieza.<br>
+      <i>■ cuadro negro</i> — esquina de <b>abajo a la izquierda</b>.<br>
+      <i>degradado</i> — oscuro abajo, claro arriba.<br>
+      <i>rejilla</i> — cuartos de la pieza; enseña el estiramiento.<br>
+      <i>línea magenta</i> — el borde del vinilo sobre la chapa.
+    </p>
+    <label style="margin-top:8px">Giro solo</label>
+    <div class="fila"><input type="range" id="vel" min="0" max="60" value="0"><span id="velv">0</span></div>
+  </div>
+
+  <div class="caja">
+    <h2>Colocar una pieza</h2>
+    <div class="fila" style="margin-bottom:8px">
+      <button id="deshace" disabled>Deshacer</button>
+      <button id="rehace" disabled>Rehacer</button>
+    </div>
+    <select id="pieza"></select>
+    <label>Vista desde la que se proyecta</label>
+    <select id="vista">
+      <option value="der">costado derecho</option>
+      <option value="izq">costado izquierdo</option>
+      <option value="frente">el frente</option>
+      <option value="cola">la cola</option>
+      <option value="arriba">desde arriba</option>
+    </select>
+    <div id="sl"></div>
+    <label>Giro de la pieza</label>
+    <div class="fila"><input type="range" id="giro" min="-180" max="180" step="0.5" value="0">
+      <span id="vgiro">0°</span></div>
+    <div class="fila" style="margin-top:4px">
+      <button data-g="-90">−90°</button>
+      <button data-g="180">180°</button>
+      <button data-g="90">+90°</button>
+      <button data-g="0">0</button>
+    </div>
+    <label>Quién tapa a quién <span id="vorden" class="n" style="display:inline"></span></label>
+    <div class="fila">
+      <button id="sube">Ponerla encima</button>
+      <button id="baja">Ponerla debajo</button>
+    </div>
+    <div class="fila" style="margin-top:10px">
+      <button class="pri" id="guarda">Guardar</button>
+      <button id="reinicia">Caja de fábrica</button>
+    </div>
+    <p class="n" id="estado" style="margin:8px 0 0"></p>
+  </div>
+
+  <div class="caja" id="cajaPintar">
+    <h2>Marcar la chapa de esta pieza</h2>
+    <button id="pintar">Empezar a marcar</button>
+    <p class="n" style="margin:8px 0 0">Con esto activo, <b>arrastra sobre el coche</b>
+      y la chapa que toques pasa a ser <b>también</b> de esta pieza. Marcar
+      <b>no se la quita a nadie</b>: un trozo puede ser de dos piezas a la vez, y
+      quién se ve encima lo decides con «quién tapa a quién». La cámara se sigue
+      girando con el <b>botón derecho</b>.</p>
+    <label>Brocha <span id="vradio2"></span></label>
+    <div class="fila"><input type="range" id="radio" min="2" max="60" value="14"></div>
+    <label><input type="checkbox" id="borra" style="width:auto;margin-right:6px">
+      Borrar <b>de esta pieza</b> en vez de marcar</label>
+    <label><input type="checkbox" id="solo" style="width:auto;margin-right:6px">
+      Pintar <b>solo</b> donde yo haya marcado</label>
+    <div class="fila" style="margin-top:8px">
+      <button id="limpiaEsta">Quitar esta pieza</button>
+      <button id="limpiaTodo">Quitar todo</button>
+    </div>
+    <p class="n" id="cuenta" style="margin:8px 0 0"></p>
+  </div>
+
+  <div class="caja">
+    <h2>Piezas <span class="n" style="display:inline">(de arriba a abajo)</span></h2>
+    <div id="lista" style="font-size:12px;line-height:1.7"></div>
+  </div>
+  <div id="err"></div>
+</aside>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const lienzo = $("#lienzo");
+const gl = lienzo.getContext("webgl2", {antialias:true, alpha:false});
+if (!gl) { $("#err").textContent = "Este Chrome no da WebGL2."; }
+
+const MAXP = 24;
+const SINPIEZA = 255;                 // el 255 del formato viejo, de un byte
+const VISTAS = ["der","izq","frente","cola","arriba"];
+let PIEZAS = [], FICHAS = {}, MODELO = "model3", sel = 0, girando = 0;
+
+/* ---------- shaders ---------- */
+const VS = `#version 300 es
+in vec3 pos; in vec3 nor; in float piel; in uint pieza;
+uniform mat4 mvp;
+out vec3 vp; out vec3 vn; out float vpiel;
+flat out uint vpieza;           // FLAT: es una MASCARA DE BITS, no un degradado
+void main(){ vp=pos; vn=nor; vpiel=piel; vpieza=pieza;
+             gl_Position = mvp*vec4(pos,1.0); }`;
+
+const FS = `#version 300 es
+precision highp float;
+in vec3 vp; in vec3 vn; in float vpiel;
+flat in uint vpieza;           // bit i encendido = este vertice es de la pieza i
+out vec4 salida;
+uniform vec3 cmin, ctam;
+uniform sampler2D wrap, idmap;
+uniform int n;                 // cuantas piezas
+uniform vec4 pr[${MAXP}];      // rectangulo fisico
+uniform vec4 pc[${MAXP}];      // caja en el atlas (x0,y0,x1,y1) en filas de imagen
+uniform float pv[${MAXP}];     // vista
+uniform float pt[${MAXP}];     // giro del ATLAS, en cuartos de vuelta
+uniform float pg[${MAXP}];     // giro que pone el usuario, en radianes
+uniform float pid[${MAXP}];    // id en el mapa
+uniform float pmk[${MAXP}];    // 1 = esa pieza YA tiene chapa marcada a mano
+uniform float pz[${MAXP}];     // quien tapa a quien: mas alto, mas arriba
+uniform vec3 pcol[${MAXP}];    // color de cada pieza
+uniform int modo;
+uniform int soloMarcado;
+uniform int filo;
+uniform vec3 luz;
+
+vec3 dir_de(int v){
+  if(v==0) return vec3(-1,0,0);
+  if(v==1) return vec3( 1,0,0);
+  if(v==2) return vec3(0,-1,0);
+  if(v==3) return vec3(0, 1,0);
+  return vec3(0,0,1);
+}
+
+// los dos ejes de una vista, EN METROS. Hacen falta para girar sin deformar: en
+// coordenadas normalizadas, un rectangulo largo y bajo convierte un giro en un
+// cizallamiento, y los mismos 5 grados saldrian torcidos de otra manera.
+vec2 ejes(int v){
+  if(v==0||v==1) return vec2(ctam.y, ctam.z);
+  if(v==2||v==3) return vec2(ctam.x, ctam.z);
+  return vec2(ctam.y, ctam.x);
+}
+
+// OJO CON LAS COMILLAS INCLINADAS AQUI DENTRO: este shader vive en una plantilla
+// de JavaScript, y una sola cierra la cadena y tira la pagina entera.
+// El parametro su sale ademas del uv porque dice DONDE cae el punto dentro de la
+// pieza: sin eso no se puede dibujar ni una flecha ni una esquina.
+bool mapea(int i, vec3 t, out vec2 uv, out vec2 su){
+  int v = int(pv[i]+0.5);
+  float a, b;
+  if (v==0||v==1){ a=t.y; b=t.z; }
+  else if (v==2||v==3){ a=t.x; b=t.z; }
+  else { a=t.y; b=t.x; }
+  vec4 r = pr[i];
+  // UN RECTANGULO SIN ANCHO NO MAPEA NADA, y hay que decirlo AQUI. Sin esta linea,
+  // con la pieza girada el bloque de abajo divide por el ancho —que es cero—, y
+  // s y u salen exactamente 0,5: el CENTRO de la pieza, o sea la flecha blanca.
+  // Asi salia el capo pintado de blanco entero en el modo «SOLO la pieza elegida»,
+  // que apaga las demas dandoles justo un rectangulo de ancho cero.
+  if (r.y-r.x < 1e-4 || r.w-r.z < 1e-4) return false;
+  float s = (a-r.x)/max(1e-5,r.y-r.x);
+  float u = (b-r.z)/max(1e-5,r.w-r.z);        // hacia arriba
+  if (v==0) s = 1.0-s;                         // el morro, a la derecha
+  if (v==3) s = 1.0-s;
+  // desde arriba: el morro hacia arriba en la imagen y el costado derecho a la
+  // izquierda, que es como se ve el coche mirandolo en planta
+  if (v==4){ s = (r.w-b)/max(1e-5,r.w-r.z); u = (r.y-a)/max(1e-5,r.y-r.x); }
+  float g = pg[i];
+  if (abs(g) > 0.0005){
+    vec2 tam = ejes(v) * vec2(r.y-r.x, r.w-r.z);
+    vec2 d = vec2((s-0.5)*tam.x, (u-0.5)*tam.y);
+    float co = cos(g), si = sin(g);
+    vec2 e = vec2(co*d.x + si*d.y, -si*d.x + co*d.y);
+    s = e.x/max(1e-5,tam.x) + 0.5;
+    u = e.y/max(1e-5,tam.y) + 0.5;
+  }
+  if (s<0.0||s>1.0||u<0.0||u>1.0) return false;   // fuera del rectangulo
+  su = vec2(s, u);
+  float q = 1.0-u, p = s;                          // a filas de imagen
+  int gg = int(pt[i]+0.5);
+  float P, Q;
+  if (gg==0){ P=p; Q=q; }
+  else if (gg==1){ P=1.0-q; Q=p; }
+  else if (gg==2){ P=1.0-p; Q=1.0-q; }
+  else { P=q; Q=1.0-p; }
+  vec4 c = pc[i];
+  float ax = c.x + P*(c.z-c.x);
+  float ay = c.y + Q*(c.w-c.y);
+  if (ax<0.0||ax>1.0||ay<0.0||ay>1.0) return false;
+  uv = vec2(ax, 1.0-ay);
+  float idp = texture(idmap, uv).r*255.0;
+  // ESE PIXEL DEL ATLAS ES DE ESTA PIEZA, o no se pinta. Probé a estirar el filo
+  // hasta la chapa marcada cuando el recorte no llegaba, y sale mal: el vinilo
+  // del paragolpes tiene HUECOS —los pilotos— dentro de su propia caja, y el
+  // estiron los rellena. Medido: de 3.426 a 13.609 px de color, con los
+  // pilotos tapados y el filo desbordado en una banda magenta. Un mockup que
+  // pinta vinilo donde la pieza no llega miente mas de lo que ayuda.
+  return abs(idp - pid[i]) <= 0.5;
+}
+
+// EL FILO DEL VINILO. No es el borde del rectangulo: es donde el atlas deja de
+// ser esta pieza, o sea por donde se corta el vinilo de verdad. Se saca mirando
+// los cuatro vecinos en el mapa de ids.
+bool esFilo(int i, vec2 uv){
+  float e = 3.5/1024.0;      // a 1,6 salia un pelo y no se veia de lejos
+  float d = 0.0;
+  d = max(d, abs(texture(idmap, uv+vec2(e,0.0)).r*255.0 - pid[i]));
+  d = max(d, abs(texture(idmap, uv-vec2(e,0.0)).r*255.0 - pid[i]));
+  d = max(d, abs(texture(idmap, uv+vec2(0.0,e)).r*255.0 - pid[i]));
+  d = max(d, abs(texture(idmap, uv-vec2(0.0,e)).r*255.0 - pid[i]));
+  return d > 0.5;
+}
+
+// la flecha de orientacion, en coordenadas de la pieza. El parametro w es el medio
+// ancho del tallo; se dibuja dos veces —gorda en negro y fina en blanco— para que
+// se vea igual sobre un amarillo claro que sobre un azul oscuro.
+bool flecha(vec2 su, float w, float u0, float u1, float u2){
+  float d = abs(su.x - 0.5);
+  if (su.y > u0 && su.y < u1 && d < w) return true;
+  if (su.y >= u1 && su.y < u2 && d < 3.0*w*(u2-su.y)/(u2-u1)) return true;
+  return false;
+}
+
+// LAS AYUDAS DE ORIENTACION. Un color liso dice que pieza es, y nada mas: con la
+// pieza girada del reves se ve exactamente igual. Esto dice ademas por donde cae
+// el arriba, donde esta la esquina de abajo a la izquierda y cuanto se estira.
+// El parametro plana sale a true cuando el pixel es una MARCA y no chapa. Una
+// marca no se sombrea: si la flecha se oscurece con la luz, en el costado en
+// sombra deja de leerse, y una ayuda que solo se ve por un lado no vale.
+vec3 marcas(int i, vec2 su, out bool plana){
+  plana = false;
+  vec3 c = pcol[i];
+  c *= 0.35 + 0.65*su.y;                       // degradado: abajo oscuro
+  vec2 g = abs(fract(su*4.0) - 0.5);           // rejilla de cuartos
+  if (max(g.x, g.y) > 0.47) c = mix(c, vec3(1.0), 0.30);
+  if (su.x < 0.13 && su.y < 0.13){ c = vec3(0.04); plana = true; }  // abajo-izq
+  if (flecha(su, 0.090, 0.270, 0.650, 0.845)){ c = vec3(0.04); plana = true; }
+  if (flecha(su, 0.055, 0.300, 0.620, 0.800)){ c = vec3(1.0);  plana = true; }
+  return c;
+}
+
+// ===================== EL ACABADO =====================
+// El mapa de material dice, pixel a pixel, de que esta hecha esa chapa:
+//   R = METALICO   0 pintura  ·  255 metal sin pintar (bare)
+//   G = RUGOSIDAD  0 espejo   ·  255 mate total
+//   B = EFECTO     0 nada · 89 carbono · 179 perla · 255 purpurina
+// Sin mapa se usa (0, 0.10, 0), que es la laca de siempre: un wrap sin acabados
+// tiene que verse exactamente igual que sin este codigo.
+uniform sampler2D matmap;
+uniform int hayMat;
+uniform vec3 ojo;
+
+// EL ESTUDIO, sin ningun fichero. Un HDR de verdad seria mejor y no cabe —esta
+// pagina no puede pedir nada de fuera—, pero sin NINGUN entorno el cromo sale gris
+// plano, que es peor que un entorno inventado: parece pintura mate.
+// Z es arriba, lo dice dir_de.
+// CUATRO SITIOS DONDE MIRAR EL COCHE. No es un adorno: un
+// blanco perla y un blanco liso son el mismo pixel en el estudio y se separan al
+// atardecer, porque el reflejo cambia de color con el angulo. Y un mate se juzga
+// en nublado, que es donde no hay brillo que lo disimule.
+//
+// Van como un ENTERO y no como cinco colores por uniforme para que anadir el
+// quinto sea una rama aqui y una linea en el desplegable, no cinco uniformes mas
+// que enganchar en tres sitios.
+uniform int ambiente;      // 0 estudio · 1 atardecer · 2 nublado · 3 noche
+
+vec3 entorno(vec3 d){
+  float up = clamp(d.z, -1.0, 1.0);
+  // EL ESTUDIO ES CLARO, y eso no es gusto: un espejo NO TIENE COLOR PROPIO, solo
+  // devuelve lo que tiene delante. Con el estudio oscuro de la primera version el
+  // porton cromado salia a media 61 de 255 —gris sucio— y tenia menos contraste
+  // que el mismo porton en mate. Un cromo mas apagado que un mate es un cromo mal
+  // hecho, y el fallo no estaba en el shader sino en lo que se reflejaba.
+  vec3 arribaC = vec3(0.74,0.78,0.86), zenitC = vec3(0.30,0.38,0.56);
+  vec3 sueloA = vec3(0.36,0.36,0.39), sueloB = vec3(0.12,0.12,0.14);
+  vec3 tiraC = vec3(1.0,0.98,0.93);
+  float tiraI = 5.0;
+  if (ambiente == 1){                       // atardecer: naranja bajo, azul arriba
+    arribaC = vec3(1.00,0.62,0.30); zenitC = vec3(0.16,0.20,0.42);
+    sueloA  = vec3(0.34,0.24,0.20); sueloB = vec3(0.08,0.07,0.09);
+    tiraC   = vec3(1.00,0.72,0.42); tiraI = 3.2;
+  } else if (ambiente == 2){                // nublado: todo plano y sin tiras
+    arribaC = vec3(0.80,0.82,0.85); zenitC = vec3(0.62,0.66,0.72);
+    sueloA  = vec3(0.42,0.43,0.45); sueloB = vec3(0.22,0.23,0.25);
+    tiraC   = vec3(0.90,0.92,0.95); tiraI = 0.35;
+  } else if (ambiente == 3){                // noche: casi nada, y dos neones
+    arribaC = vec3(0.10,0.11,0.16); zenitC = vec3(0.02,0.02,0.05);
+    sueloA  = vec3(0.10,0.08,0.12); sueloB = vec3(0.01,0.01,0.02);
+    tiraC   = vec3(0.45,0.85,1.00); tiraI = 7.0;
+  }
+  vec3 c = up > 0.0 ? mix(arribaC, zenitC, up) : mix(sueloA, sueloB, -up);
+  // LAS DOS TIRAS DE LUZ DEL TECHO. Son ELLAS las que hacen que el cromo se lea
+  // como cromo: un cielo liso, por bien que este, se refleja como una nada gris.
+  // Y VAN MUY POR ENCIMA DE 1, que es lo que las hace servir. Una laca refleja el
+  // 4% de lo que tiene delante: con las tiras a 1,3 ese 4% son 13 niveles de 255,
+  // y un coche brillante y uno mate salian iguales —medido: 2,4 niveles de media
+  // de diferencia—. Una pantalla de estudio es de verdad varias veces mas brillante
+  // que la chapa, asi que subirlas no es exagerar; es dejar de mentir por defecto.
+  float tira = smoothstep(0.10, 0.92, up)
+             * smoothstep(0.35, 0.98, abs(cos(atan(d.y, d.x)*2.0)));
+  c += tiraC * tira * tiraI;
+  c += vec3(0.85,0.90,1.0) * exp(-abs(up)*14.0) * 0.35;     // la linea del suelo
+  return c;
+}
+
+// ruido de una linea, para la purpurina. Las escamas son PUNTOS que se encienden
+// de uno en uno, no un brillo suave: sin el corte duro sale piel de naranja.
+float chispa(vec3 p){
+  vec3 q = floor(p);
+  return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
+void main(){
+  vec3 N = normalize(vn);
+  vec3 t = (vp - cmin) / ctam;              // tx, ty, tz en 0..1
+  vec3 col = vec3(0.62,0.64,0.67);
+  // UN VERTICE PUEDE SER DE VARIAS PIEZAS. Las intersecciones existen —el pilar y
+  // la puerta comparten chapa— y obligar a elegir una sola era la pesadilla. Aqui
+  // se recorren todas las candidatas y gana la de MAS ARRIBA (pz), no la primera.
+  bool hay = vpieza != 0u;
+  int usada = -1;
+  float mejor = -1e9;
+  vec2 uv2, su2, uvU, suU;
+  if (modo != 2 && (hay || (soloMarcado == 0 && vpiel > 0.5))){
+    for (int i=0;i<${MAXP};i++){
+      if (i>=n) break;
+      if (hay){
+        // marcado a mano: manda el usuario, solo sus piezas
+        if ((vpieza & (1u << uint(i))) == 0u) continue;
+      } else {
+        // UNA PIEZA MARCADA YA NO REPARTE POR RECTANGULO, y esto va PIEZA A PIEZA:
+        // marcar el retrovisor fija el retrovisor y no toca el resto del coche.
+        if (pmk[i] > 0.5) continue;
+        if (dot(N, dir_de(int(pv[i]+0.5))) < 0.15) continue;
+      }
+      if (!mapea(i, t, uv2, su2)) continue;
+      if (modo == 0){ vec4 w = texture(wrap, uv2); if (w.a < 0.4) continue; }
+      if (pz[i] > mejor){ mejor = pz[i]; usada = i; uvU = uv2; suU = su2; }
+    }
+  }
+  // SEGUNDA VUELTA: si NINGUNA de las piezas que el marco llega a este punto, el
+  // trozo se quedaba GRIS. Pasa de verdad: marco como paragolpes el cuarto
+  // trasero, y ahi el vinilo del paragolpes ya no existe —ese trozo, en el atlas
+  // de Tesla, es de la moldura y del faldon—. Marcar dice «esta chapa es de esta
+  // pieza», no «que no la pinte nadie mas», asi que aqui se deja que la cubra
+  // quien la cubra por rectangulo. Solo entra donde no se ha pintado nada, asi que
+  // no le quita sitio a nadie, y respeta «pintar solo donde yo haya marcado».
+  if (usada < 0 && hay && modo != 2 && soloMarcado == 0 && vpiel > 0.5){
+    for (int i=0;i<${MAXP};i++){
+      if (i>=n) break;
+      if ((vpieza & (1u << uint(i))) != 0u) continue;   // esa ya se probo arriba
+      // AQUI NO se mira pmk. Arriba si, porque ahi la regla es «una pieza con
+      // chapa marcada no reparte por rectangulo». Aqui el trozo YA esta marcado y
+      // se iba a quedar gris, asi que puede pintarlo cualquiera que lo cubra. Con
+      // el filtro de pmk esta vuelta rescataba CERO vertices en un coche con todas
+      // las piezas marcadas; sin el, rescataba 19.888.
+      if (dot(N, dir_de(int(pv[i]+0.5))) < 0.15) continue;
+      if (!mapea(i, t, uv2, su2)) continue;
+      if (modo == 0){ vec4 w = texture(wrap, uv2); if (w.a < 0.4) continue; }
+      if (pz[i] > mejor){ mejor = pz[i]; usada = i; uvU = uv2; suU = su2; }
+    }
+  }
+  bool plana = false, pm = false;
+  if (usada >= 0){
+    if (modo == 1){ col = marcas(usada, suU, pm); plana = pm; }
+    else { vec4 w = texture(wrap, uvU); if (w.a >= 0.4) col = w.rgb; }
+    // el filo va AL FINAL y en los tres modos: sobre el diseno es donde mas hace
+    // falta, porque ahi no hay color plano que delate donde acaba la pieza
+    if (filo == 1 && esFilo(usada, uvU)){ col = vec3(1.0, 0.10, 0.85); plana = true; }
+  }
+  if (plana){ salida = vec4(col, 1.0); return; }
+
+  // EL MATERIAL DE ESTE PIXEL. Sin mapa, la laca de siempre. Y solo en el modo del
+  // diseno: en el de piezas los colores son un codigo, y darles cromo o purpurina
+  // haria mas dificil leerlos, que es justo para lo que sirve ese modo.
+  vec3 m = vec3(0.0, 0.10, 0.0);
+  if (hayMat == 1 && usada >= 0 && modo == 0) m = texture(matmap, uvU).rgb;
+  float met = m.r;
+  float rug = clamp(m.g, 0.03, 1.0);        // rugosidad 0 exacta da un espejo sucio
+  float ef  = m.b;
+
+  vec3 V = normalize(ojo - vp);
+  vec3 L = normalize(luz);
+  vec3 H = normalize(L + V);
+  vec3 R = reflect(-V, N);
+  float nv = max(0.0, dot(N, V));
+
+  // PERLADO: el color vira con el angulo, que es lo que hace un camaleon. Sin esto
+  // un perlado y un metalizado se ven exactamente igual y el selector seria mentira.
+  float perla = smoothstep(0.55, 0.66, ef) * (1.0 - smoothstep(0.82, 0.92, ef));
+  col = mix(col, col.gbr, perla * pow(1.0 - nv, 2.0) * 0.85);
+
+  vec3 F0 = mix(vec3(0.04), col, met);      // el metal tine su propio reflejo
+  vec3 F = F0 + (max(vec3(1.0 - rug), F0) - F0) * pow(1.0 - nv, 5.0);
+
+  // EL REFLEJO, mas borroso cuanto mas rugoso. Sin cubemap con mipmaps, «borroso»
+  // se hace tirando la direccion hacia la normal y mezclando con el promedio del
+  // estudio: no es fisico, pero separa un mate de un satinado y de un cromo, que es
+  // para lo que esta.
+  vec3 refl = mix(entorno(R),
+                  entorno(normalize(mix(R, N, 0.9)))*0.55 + vec3(0.26,0.28,0.33)*0.45,
+                  rug);
+
+  float difu = max(0.0, dot(N, L))*0.72 + 0.42;
+  float bri  = pow(max(0.0, dot(N, H)), exp2(1.0 + 10.0*(1.0 - rug)));
+  vec3 espec = F * bri * (1.0 - rug*0.75) * 2.2;
+
+  // PURPURINA: escamas que se encienden de una en una. El ruido va en coordenadas
+  // del COCHE y no de la pantalla, para que las chispas se queden pegadas a la
+  // chapa al girar en vez de hervir.
+  float flake = smoothstep(0.90, 0.99, ef);
+  if (flake > 0.0){
+    float s = chispa(vp*420.0 + N*7.0);
+    espec += vec3(1.0) * flake * step(0.972, s) * pow(max(0.0, dot(N,H)), 6.0) * 3.0;
+  }
+
+  // el metal no tiene difuso: lo que se ve de una pieza cromada es solo el entorno
+  salida = vec4(col*(1.0 - met)*difu + refl*F + espec, 1.0);
+}`;
+
+// se declara aqui, pegado al shader que lo usa. `cargaTexturas` lo rellena y
+// `dibuja` lo ata a la unidad 2.
+let texMat = null;
+
+function compila(t, src){
+  const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+let prog;
+try {
+  prog = gl.createProgram();
+  gl.attachShader(prog, compila(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compila(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+} catch(e){ $("#err").textContent = "shader: " + e.message; }
+
+/* ---------- malla ----------
+   VERT e IDX se quedan ademas en memoria, no solo en la tarjeta: hacen falta en la
+   CPU para saber que triangulo hay bajo el raton al marcar. */
+let nIdx = 0, meta = null, vao = null, VERT = null, IDX = null, NV = 0, F = 7;
+let PIEZAM = null, bufPieza = null;     // mascara de bits por vertice
+let RECETA = null;
+// EL MODELO SE SABE ANTES DE PEDIR NADA. Antes la malla se pedia sin decir el
+// modelo, el servidor caia al de por defecto y el 3D enseñaba el Model 3 anterior
+// con el diseño de un 2024: 15 piezas contra 17, y el vinilo sin cuadrar. Un coche
+// que no es el suyo es peor que ningun coche.
+function leeReceta(){
+  // LA RECETA QUE TRAE EL SERVIDOR (`python visor.py receta.json`) entra UNA vez por
+  // arranque: asi lo que se le anada desde aqui sobrevive a recargar la pagina, y un
+  // arranque nuevo con otra receta la sustituye.
+  if (window.RECETA_SERVIDOR
+      && localStorage.getItem("wrap_receta_origen") !== window.RECETA_ORIGEN){
+    localStorage.setItem("wrap_receta", JSON.stringify(window.RECETA_SERVIDOR));
+    localStorage.setItem("wrap_receta_origen", window.RECETA_ORIGEN);
+  }
+  RECETA = JSON.parse(localStorage.getItem("wrap_receta") || "null");
+  if (RECETA && RECETA.modelo) MODELO = RECETA.modelo;
+  return RECETA;
+}
+async function cargaMalla(){
+  leeReceta();
+  meta = await (await fetch("/api/malla3d/meta?modelo=" + MODELO)).json();
+  if (meta.error) {
+    $("#err").textContent = meta.error;
+    $("#aviso").innerHTML = "<b>" + meta.error + "</b>";
+    return false;
+  }
+  const buf = await (await fetch("/api/malla3d?modelo=" + MODELO)).arrayBuffer();
+  NV = meta.vertices; F = meta.flotantes_por_vertice;
+  VERT = new Float32Array(buf, 0, NV*F);
+  IDX  = new Uint32Array(buf, NV*F*4, meta.triangulos*3);
+  nIdx = IDX.length;
+  PIEZAM = new Uint32Array(NV);          // 0 = sin marcar
+  vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  gl.bufferData(gl.ARRAY_BUFFER, VERT, gl.STATIC_DRAW);
+  const st = F*4;
+  const at = k => gl.getAttribLocation(prog, k);
+  gl.enableVertexAttribArray(at("pos"));  gl.vertexAttribPointer(at("pos"), 3, gl.FLOAT, false, st, 0);
+  gl.enableVertexAttribArray(at("nor"));  gl.vertexAttribPointer(at("nor"), 3, gl.FLOAT, false, st, 12);
+  gl.enableVertexAttribArray(at("piel")); gl.vertexAttribPointer(at("piel"),1, gl.FLOAT, false, st, 24);
+  bufPieza = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bufPieza);
+  gl.bufferData(gl.ARRAY_BUFFER, PIEZAM, gl.DYNAMIC_DRAW);
+  // vertexAttribIPointer, no el normal: son BITS, y pasarlos por un float los
+  // redondearia. El shader los recibe como uint y los mira con mascaras.
+  gl.enableVertexAttribArray(at("pieza"));
+  gl.vertexAttribIPointer(at("pieza"), 1, gl.UNSIGNED_INT, 0, 0);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, IDX, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  const mil = x => (x || 0).toLocaleString("es-ES");
+  $("#cab").textContent = "Malla de " + mil(meta.triangulos) + " triángulos"
+    + (meta.coche ? " · " + meta.coche : "")
+    + ". El wrap es el mismo PNG que va al USB.";
+  return true;
+}
+function subePiezaV(){
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufPieza);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, PIEZAM);
+  // QUE PIEZAS TIENEN YA CHAPA MARCADA. Va aqui y no en `subeU` porque este es el
+  // embudo: por aqui pasa TODO lo que cambia lo marcado —el brochazo, cargar el
+  // fichero, quitar una pieza, quitarlas todas y deshacer—, asi que no hay que
+  // acordarse de avisar desde cinco sitios.
+  const mk = new Float32Array(MAXP);
+  for (let i=0;i<NV;i++){
+    const m = PIEZAM[i];
+    if (!m) continue;
+    for (let k=0;k<MAXP;k++) if (m & (1<<k)) mk[k] = 1;
+  }
+  gl.useProgram(prog);
+  gl.uniform1fv(gl.getUniformLocation(prog, "pmk"), mk);
+}
+
+/* ---------- texturas ---------- */
+function texDe(img, suave){
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // SIN MIPMAP, LOS TRAZOS FINOS DESAPARECEN AL EMPEQUEÑECER. El wrap es un
+  // lienzo de 1024 con rayas de pocos pixeles de grosor (los filetes turquesa
+  // de 6-10 px); en una vista lejana o de perfil el panel ocupa pocos pixeles
+  // de pantalla, y sin mipmap el sampler LINEAR sigue leyendo el nivel base:
+  // cada fragmento cae donde cae, y una raya delgada tiene muchas mas
+  // probabilidades de caer justo en el hueco entre dos texels que una raya
+  // gruesa. El resultado no es un color mal escrito en la receta: es una
+  // capa fina que se pierde por muestreo, y la capa ancha de al lado (el
+  // trazo rosa, mas grueso) sobrevive y parece que "ha ganado" el color.
+  const f = suave ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, suave ? gl.LINEAR : gl.NEAREST);
+  if (suave) gl.generateMipmap(gl.TEXTURE_2D);
+  return t;
+}
+function carga(src){ return new Promise((ok,mal)=>{ const i=new Image();
+  i.onload=()=>ok(i); i.onerror=()=>mal(new Error("no cargó "+src.slice(0,60))); i.src=src; }); }
+
+let texWrap = null, texId = null;
+async function cargaTexturas(){
+  // la receta ya la leyo `cargaMalla`, y de ella sale MODELO: aqui NO se vuelve a
+  // leer. Leerla dos veces dejaba que el modelo cambiara a mitad de carga —la malla
+  // de un coche y el vinilo de otro— que es justo el fallo que se esta corrigiendo.
+  const rec = RECETA;
+  let url;
+  if (rec) {
+    const r = await fetch("/api/previo", {method:"POST", headers:{"Content-Type":"application/json"},
+                                          body: JSON.stringify({receta: rec})});
+    url = URL.createObjectURL(await r.blob());
+  } else {
+    // SIN DISENO SE DICE, no se enseña otra cosa callando. Pasa si se abre el
+    // visor sin receta: entonces llega `null` y el coche saldria con el mapa de
+    // piezas puesto, con toda la pinta de ser un diseno.
+    url = "/api/mapa?modelo=" + MODELO;
+    $("#aviso").innerHTML = "<b>No ha llegado ningún diseño</b>, así que lo que ves "
+      + "puesto es el <b>mapa de piezas</b>, no un wrap. Abre el visor con una receta "
+      + "(<kbd>python visor.py receta.json</kbd>) y saldrá la tuya. Lo demás —girar, "
+      + "colocar y marcar las piezas— funciona igual.";
+  }
+  texWrap = texDe(await carga(url), true);
+  texId   = texDe(await carga("/api/idmap?modelo=" + MODELO), false);
+
+  // EL MAPA DE MATERIAL: R metalico, G rugosidad, B efecto. Va en un PNG APARTE
+  // del wrap porque el wrap ES el fichero que se imprime en vinilo, y no puede
+  // llevar dentro numeros que no son color.
+  //
+  // Si no llega, el coche sale con la laca de siempre y no se avisa de nada: un
+  // wrap sin acabados no tiene mapa que pedir, asi que un aviso ahi seria ruido.
+  texMat = null;
+  if (rec) {
+    try {
+      const r = await fetch("/api/material", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body: JSON.stringify({receta: rec})});
+      if (r.ok) texMat = texDe(await carga(URL.createObjectURL(await r.blob())), true);
+    } catch(e){ texMat = null; }
+  }
+  // se dejan puestos aqui y no en `subeU`: son de la CARGA, no del estado. Poner
+  // `hayMat` en `subeU` lo dejaria a 0 hasta el primer cambio de pieza.
+  gl.useProgram(prog);
+  gl.uniform1i(gl.getUniformLocation(prog, "matmap"), 2);
+  gl.uniform1i(gl.getUniformLocation(prog, "hayMat"), texMat ? 1 : 0);
+}
+
+/* ---------- piezas ---------- */
+const COLORES = [[.95,.35,.35],[.35,.75,.95],[.98,.78,.25],[.45,.85,.5],[.8,.5,.95],
+                 [.95,.6,.3],[.4,.6,.95],[.9,.9,.5],[.5,.95,.8],[.95,.45,.7],
+                 [.6,.8,.4],[.75,.6,.35],[.5,.5,.9],[.9,.7,.7],[.6,.9,.9]];
+const rgb = i => COLORES[i % COLORES.length].map(x=>Math.round(x*255)).join(",");
+const nombre = p => (FICHAS[p.slug]||{}).titulo || p.slug;
+
+function deB64(s){
+  if (!s) return null;
+  const bin = atob(s), a = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) a[i] = bin.charCodeAt(i);
+  return a;
+}
+function aB64(a){
+  let s = "";
+  const CH = 0x8000;      // de golpe revienta la pila: 55.736 argumentos no caben
+  for (let i=0;i<a.length;i+=CH) s += String.fromCharCode.apply(null, a.subarray(i,i+CH));
+  return btoa(s);
+}
+
+async function cargaPiezas(){
+  const d = await (await fetch("/api/piezas3d?modelo=" + MODELO)).json();
+  PIEZAS = d.piezas || [];
+  FICHAS = {}; (d.fichas || []).forEach(f => FICHAS[f.slug] = f);
+  const s = $("#pieza"); s.innerHTML = "";
+  PIEZAS.forEach((p,i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = nombre(p);
+    s.appendChild(o);
+  });
+  // lo marcado a mano solo vale contra ESTA malla: si el .bin cambia, los indices
+  // de vertice ya no son los mismos y pintaria manchas al azar. Se dice y se tira.
+  const m = deB64(d.pintado);
+  if (m && m.length === NV*4){
+    PIEZAM.set(new Uint32Array(m.buffer, 0, NV));          // formato 2: mascara
+  } else if (m && m.length === NV){
+    // formato 1, un byte por vertice: se sube a mascara sin perder nada
+    for (let i=0;i<NV;i++) PIEZAM[i] = m[i] === SINPIEZA ? 0 : (1 << m[i]);
+  } else if (m) {
+    $("#estado").textContent = "Lo marcado era de otra malla (" + m.length
+      + " bytes para " + NV + " vértices): no se ha cargado.";
+  }
+  if (m) subePiezaV();
+  // «PINTAR SOLO DONDE YO HAYA MARCADO», ENCENDIDO DE FABRICA: solo pinta lo que
+  // se ha marcado antes. Con todas las piezas marcadas el coche sale como el de
+  // verdad; apagado, la chapa sin marcar la reparte el rectangulo de quien la cubra
+  // y aparece vinilo en sitios que nadie eligio.
+  //
+  // PERO SE APAGA SOLO SI NO HAY NADA MARCADO, y eso no es una duda: con la casilla
+  // puesta y la mascara vacia el coche saldria GRIS ENTERO, sin decir por que. Pasa
+  // en una instalacion nueva y en un modelo cuyas marcas no se han hecho todavia.
+  // Un valor de fabrica que deja la pantalla en blanco no es un valor de fabrica.
+  let marcados = 0;
+  for (let i=0;i<NV;i++) if (PIEZAM[i]) marcados++;
+  // se enciende AQUI y no con un `checked` en el HTML: asi el valor de fabrica y su
+  // excepcion viven en la misma linea, y no hay que leer dos sitios para saber con
+  // que sale la casilla.
+  $("#solo").checked = marcados > 0;
+  if (!marcados){
+    $("#estado").textContent = "Este modelo no tiene chapa marcada todavía, así que "
+      + "«pintar solo donde yo haya marcado» sale apagado: con él puesto el coche "
+      + "saldría gris entero.";
+  }
+  pinta_lista(); pinta_sliders(); cuenta();
+}
+
+function cuantos(k){
+  let n = 0, bit = 1 << k;
+  for (let i=0;i<NV;i++) if (PIEZAM[i] & bit) n++;
+  return n;
+}
+
+function pinta_lista(){
+  // de arriba a abajo, que es como se ven: el orden ES quien tapa a quien
+  const orden = PIEZAS.map((p,i)=>({p,i})).sort((a,b)=>b.p.orden - a.p.orden);
+  $("#lista").innerHTML = orden.map(({p,i}) => {
+    const n = cuantos(i);
+    return `<div class="lin${i===sel?" yo":""}">`
+      + `<span class="sw" style="background:rgb(${rgb(i)})"></span>`
+      + `${nombre(p)}<b>${n ? n : "—"}</b></div>`;
+  }).join("");
+}
+
+const EJES = {der:["morro→cola","alto"], izq:["morro→cola","alto"],
+              frente:["derecha→izquierda","alto"], cola:["derecha→izquierda","alto"],
+              arriba:["morro→cola","derecha→izquierda"]};
+function pinta_sliders(){
+  const p = PIEZAS[sel]; if (!p) return;
+  $("#vista").value = p.vista;
+  const e = EJES[p.vista] || ["a","b"];
+  const nom = [e[0]+" (desde)", e[0]+" (hasta)", e[1]+" (desde)", e[1]+" (hasta)"];
+  // LOS DESLIZADORES SE SALEN DEL COCHE A PROPOSITO: de -0,6 a 1,6. El 0 y el 1
+  // son el morro y la cola, pero topar ahi deja la pieza sin poder estirarse mas
+  // alla de la silueta, y hay piezas —el paragolpes— que lo necesitan. Fuera de
+  // 0..1 la pieza se estira; la chapa del coche sigue estando dentro.
+  $("#sl").innerHTML = p.r.map((v,i) =>
+    `<label>${nom[i]}</label><div class="fila">
+       <input type="range" data-i="${i}" min="-0.6" max="1.6" step="0.005" value="${v}">
+       <span id="v${i}">${v.toFixed(3)}</span></div>`).join("");
+  $("#sl").querySelectorAll("input").forEach(inp => inp.oninput = () => {
+    const i = +inp.dataset.i;
+    PIEZAS[sel].r[i] = +inp.value;
+    $("#v"+i).textContent = (+inp.value).toFixed(3);
+    subeU(); apunta(true);
+  });
+  ponGiro(p.giro || 0, false);
+  pintaOrden();
+}
+function ponGiro(g, anota){
+  if (!PIEZAS[sel]) return;
+  g = ((+g + 180) % 360 + 360) % 360 - 180;      // siempre en -180..180
+  PIEZAS[sel].giro = g;
+  $("#giro").value = g;
+  $("#vgiro").textContent = (Math.round(g*10)/10) + "°";
+  subeU();
+  if (anota !== false) apunta(true);
+}
+function pintaOrden(){
+  const p = PIEZAS[sel]; if (!p) return;
+  const arriba = PIEZAS.filter(x => x.orden > p.orden).length;
+  $("#vorden").textContent = "— la " + (arriba+1) + " de " + PIEZAS.length
+    + " empezando por arriba";
+  $("#sube").disabled = arriba === 0;
+  $("#baja").disabled = PIEZAS.filter(x => x.orden < p.orden).length === 0;
+}
+function mueveOrden(d){
+  const a = PIEZAS[sel]; if (!a) return;
+  const otras = PIEZAS.filter((x,i) => i !== sel).sort((x,y)=>x.orden-y.orden);
+  const vec = d > 0 ? otras.find(x => x.orden > a.orden)
+                    : otras.reverse().find(x => x.orden < a.orden);
+  if (!vec) return;
+  const t = a.orden; a.orden = vec.orden; vec.orden = t;
+  subeU(); pinta_lista(); pintaOrden(); apunta(false);
+}
+
+/* ---------- uniformes ---------- */
+function subeU(){
+  if (!prog) return;
+  gl.useProgram(prog);
+  const n = Math.min(PIEZAS.length, MAXP);
+  const r = new Float32Array(MAXP*4), c = new Float32Array(MAXP*4);
+  const v = new Float32Array(MAXP), t = new Float32Array(MAXP);
+  const g = new Float32Array(MAXP), z = new Float32Array(MAXP);
+  const id = new Float32Array(MAXP), co = new Float32Array(MAXP*3);
+  // «SOLO la pieza elegida»: con las diecisiete marcadas a la vez no se sabe qué
+  // reborde es de quién. El resto se apaga con un rectángulo de ANCHO CERO, que
+  // `mapea` rechaza en su primera línea. Antes se apagaban con [2,2,2,2] —fuera
+  // del coche—, y eso fallaba en las piezas con giro: el bloque de rotación
+  // dividía por el ancho y devolvía el centro exacto de la pieza, así que el capó
+  // (giro 180°) salía pintado de blanco entero. El apagado no puede depender de
+  // que la cuenta de después salga fuera de rango.
+  const sola = $("#modo").value === "3";
+  for (let i=0;i<n;i++){
+    const p = PIEZAS[i], f = FICHAS[p.slug] || {caja:[0,0,1,1], rot:0, id:0};
+    r.set(sola && i !== sel ? [0,0,0,0] : p.r, i*4);
+    c.set([f.caja[0]/1024, f.caja[1]/1024, f.caja[2]/1024, f.caja[3]/1024], i*4);
+    v[i] = VISTAS.indexOf(p.vista);
+    t[i] = ((f.rot % 360) + 360) % 360 / 90;
+    g[i] = (p.giro || 0) * Math.PI / 180;
+    z[i] = (p.orden != null ? p.orden : (n - 1 - i));
+    id[i] = f.id;
+    co.set(COLORES[i % COLORES.length], i*3);
+  }
+  const u = k => gl.getUniformLocation(prog, k);
+  gl.uniform1i(u("n"), n);
+  gl.uniform4fv(u("pr"), r); gl.uniform4fv(u("pc"), c);
+  gl.uniform1fv(u("pv"), v); gl.uniform1fv(u("pt"), t);
+  gl.uniform1fv(u("pg"), g); gl.uniform1fv(u("pz"), z);
+  gl.uniform1fv(u("pid"), id); gl.uniform3fv(u("pcol"), co);
+  // el 3 no llega al shader: para él es el modo 1 con catorce piezas apagadas
+  gl.uniform1i(u("modo"), sola ? 1 : +$("#modo").value);
+  gl.uniform1i(u("soloMarcado"), $("#solo").checked ? 1 : 0);
+  gl.uniform1i(u("filo"), $("#filo").checked ? 1 : 0);
+  gl.uniform3f(u("luz"), 0.45, -0.8, 0.75);
+  if (meta){
+    gl.uniform3f(u("cmin"), meta.min[0], meta.min[1], meta.min[2]);
+    gl.uniform3f(u("ctam"), meta.max[0]-meta.min[0], meta.max[1]-meta.min[1],
+                            meta.max[2]-meta.min[2]);
+  }
+  gl.uniform1i(u("wrap"), 0); gl.uniform1i(u("idmap"), 1);
+  // LA LUZ. El desplegable se monta desde aqui y no en el HTML de arriba
+  // para que todo —shader, control y uniforme— quepa en dos sitios y no
+  // en tres. `||` porque `subeU` corre muchas veces y solo hay que montarlo una.
+  const cl = $("#luz3d") || (function(){
+    $("#modo").insertAdjacentHTML("afterend",
+      '<label style="margin-top:8px">Con qué luz</label>'
+      + '<select id="luz3d">'
+      + '<option value="0">Estudio (dos pantallas)</option>'
+      + '<option value="1">Atardecer</option>'
+      + '<option value="2">Nublado</option>'
+      + '<option value="3">Noche con neón</option></select>');
+    const e = $("#luz3d");
+    e.onchange = subeU;
+    return e;
+  })();
+  gl.uniform1i(u("ambiente"), +cl.value || 0);
+  $("#leyenda").style.display = (sola || $("#modo").value === "1") ? "" : "none";
+}
+
+/* ---------- deshacer y rehacer ----------
+   Un paso guarda las DOS cosas que se pueden cambiar: las piezas (un JSON de nada)
+   y la mascara marcada, cuatro bytes por vertice —1,5 MB con la malla del
+   Highland—. Con tope de 25 pasos son 38 MB de RAM, que es barato al lado de
+   perder media tarde de brochazos por un clic. */
+const HIST = {p: [], i: -1, ult: 0, quieto: false};
+function apunta(junta){
+  if (HIST.quieto || !PIEZAM) return;
+  const s = {p: JSON.stringify(PIEZAS), m: PIEZAM.slice()};
+  const ahora = performance.now();
+  // arrastrar un deslizador dispara veinte cambios y NO son veinte pasos
+  if (junta && ahora - HIST.ult < 600 && HIST.i >= 0) HIST.p[HIST.i] = s;
+  else { HIST.p = HIST.p.slice(0, HIST.i + 1); HIST.p.push(s); HIST.i++; }
+  HIST.ult = ahora;
+  if (HIST.p.length > 25){ HIST.p.shift(); HIST.i--; }
+  pintaHist();
+}
+function pintaHist(){
+  $("#deshace").disabled = HIST.i <= 0;
+  $("#rehace").disabled = HIST.i >= HIST.p.length - 1;
+}
+function vuelve(d){
+  const s = HIST.p[HIST.i + d];
+  if (!s) return;
+  HIST.i += d; HIST.quieto = true;
+  PIEZAS = JSON.parse(s.p); PIEZAM.set(s.m);
+  subePiezaV(); pinta_sliders(); subeU(); cuenta();
+  HIST.quieto = false; pintaHist();
+  $("#estado").textContent = (d < 0 ? "Deshecho" : "Rehecho") + ": paso "
+    + (HIST.i+1) + " de " + HIST.p.length + ".";
+}
+
+/* ---------- camara ---------- */
+let yaw = -0.9, pitch = 0.22, dist = 9.5, arr = null;
+const CAM = {ojo:[0,0,0], x:[1,0,0], y:[0,1,0], z:[0,0,1], fov:0.72};
+
+function mat(a, b){ const o = new Float32Array(16);
+  for (let i=0;i<4;i++) for (let j=0;j<4;j++){ let s=0;
+    for (let k=0;k<4;k++) s += a[i*4+k]*b[k*4+j]; o[i*4+j]=s; } return o; }
+function baseCam(ojo, cen){
+  const z = [ojo[0]-cen[0], ojo[1]-cen[1], ojo[2]-cen[2]];
+  let l = Math.hypot(...z); z.forEach((v,i)=>z[i]=v/l);
+  const up = [0,0,1];
+  let x = [up[1]*z[2]-up[2]*z[1], up[2]*z[0]-up[0]*z[2], up[0]*z[1]-up[1]*z[0]];
+  l = Math.hypot(...x); x.forEach((v,i)=>x[i]=v/l);
+  const y = [z[1]*x[2]-z[2]*x[1], z[2]*x[0]-z[0]*x[2], z[0]*x[1]-z[1]*x[0]];
+  return {x,y,z};
+}
+function mira(ojo, b){
+  const {x,y,z} = b;
+  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+    -(x[0]*ojo[0]+x[1]*ojo[1]+x[2]*ojo[2]),
+    -(y[0]*ojo[0]+y[1]*ojo[1]+y[2]*ojo[2]),
+    -(z[0]*ojo[0]+z[1]*ojo[1]+z[2]*ojo[2]), 1]);
+}
+function persp(fov, asp, n, f){ const t = 1/Math.tan(fov/2);
+  return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]); }
+
+function dibuja(){
+  requestAnimationFrame(dibuja);
+  if (!prog || !vao) return;
+  const w = lienzo.clientWidth, h = lienzo.clientHeight, dpr = Math.min(2, devicePixelRatio||1);
+  if (lienzo.width !== (w*dpr|0) || lienzo.height !== (h*dpr|0)){
+    lienzo.width = w*dpr|0; lienzo.height = h*dpr|0; }
+  gl.viewport(0,0,lienzo.width,lienzo.height);
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+  gl.clearColor(0.05,0.06,0.08,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  if (girando) yaw += girando*0.00016;
+  const cen = meta ? [(meta.min[0]+meta.max[0])/2,(meta.min[1]+meta.max[1])/2,0.62] : [0,0,0.6];
+  const ojo = [cen[0]+Math.cos(pitch)*Math.sin(yaw)*dist,
+               cen[1]+Math.cos(pitch)*Math.cos(yaw)*dist,
+               cen[2]+Math.sin(pitch)*dist];
+  const b = baseCam(ojo, cen);
+  CAM.ojo = ojo; CAM.x = b.x; CAM.y = b.y; CAM.z = b.z;
+  gl.useProgram(prog);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog,"mvp"), false,
+    mat(mira(ojo,b), persp(CAM.fov, lienzo.width/lienzo.height, 0.4, 90)));
+  // DONDE ESTA EL OJO. Va por fotograma porque cambia con la camara, y sin ella no
+  // hay reflejo: un reflejo que no depende de desde donde se mira es un color liso.
+  gl.uniform3fv(gl.getUniformLocation(prog,"ojo"), new Float32Array(ojo));
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texWrap);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texId);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texMat);
+  gl.bindVertexArray(vao);
+  gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_INT, 0);
+}
+
+/* ---------- marcar la chapa ----------
+   El rayo se lanza contra TODOS los triangulos a pelo, sin rejilla de
+   aceleracion. Medido con una malla de 699.970 triangulos: **9,9 ms** por
+   brochazo, y solo se hace cuando el raton se mueve marcando. Una estructura de
+   aceleracion aqui seria codigo que mantener para ganar un tiempo que nadie nota
+   —pero el numero sube con la malla: si algun dia se pasa de dos millones de
+   triangulos, hay que medirlo otra vez. */
+function rayo(ev){
+  const r = lienzo.getBoundingClientRect();
+  const nx = ((ev.clientX - r.left) / r.width) * 2 - 1;
+  const ny = 1 - ((ev.clientY - r.top) / r.height) * 2;
+  const tg = Math.tan(CAM.fov/2), asp = r.width / r.height;
+  const d = [0,0,0];
+  for (let i=0;i<3;i++)
+    d[i] = CAM.x[i]*nx*tg*asp + CAM.y[i]*ny*tg - CAM.z[i];
+  const l = Math.hypot(...d);
+  return {o: CAM.ojo, d: [d[0]/l, d[1]/l, d[2]/l]};
+}
+
+function choca(o, d){
+  let mejor = Infinity, tri = -1;
+  const V = VERT, I = IDX;
+  for (let k=0;k<I.length;k+=3){
+    const a = I[k]*F, b = I[k+1]*F, c = I[k+2]*F;
+    const ax=V[a], ay=V[a+1], az=V[a+2];
+    const e1x=V[b]-ax, e1y=V[b+1]-ay, e1z=V[b+2]-az;
+    const e2x=V[c]-ax, e2y=V[c+1]-ay, e2z=V[c+2]-az;
+    const px=d[1]*e2z-d[2]*e2y, py=d[2]*e2x-d[0]*e2z, pz=d[0]*e2y-d[1]*e2x;
+    const det=e1x*px+e1y*py+e1z*pz;
+    if (det > -1e-9 && det < 1e-9) continue;
+    const inv=1/det, tx=o[0]-ax, ty=o[1]-ay, tz=o[2]-az;
+    const uu=(tx*px+ty*py+tz*pz)*inv;
+    if (uu<0 || uu>1) continue;
+    const qx=ty*e1z-tz*e1y, qy=tz*e1x-tx*e1z, qz=tx*e1y-ty*e1x;
+    const vv=(d[0]*qx+d[1]*qy+d[2]*qz)*inv;
+    if (vv<0 || uu+vv>1) continue;
+    const tt=(e2x*qx+e2y*qy+e2z*qz)*inv;
+    if (tt>1e-4 && tt<mejor){ mejor=tt; tri=k; }
+  }
+  if (tri<0) return null;
+  const a = IDX[tri]*F;
+  return {p: [o[0]+d[0]*mejor, o[1]+d[1]*mejor, o[2]+d[2]*mejor],
+          n: [VERT[a+3], VERT[a+4], VERT[a+5]]};
+}
+
+let ULT = 0;
+function brochazo(ev){
+  const ahora = performance.now();
+  if (ahora - ULT < 25) return;          // 40 por segundo es de sobra para una mano
+  ULT = ahora;
+  const {o,d} = rayo(ev);
+  const g = choca(o,d);
+  if (!g) return;
+  const R = (+$("#radio").value)/100, R2 = R*R;
+  // SOLO SE TOCA EL BIT DE ESTA PIEZA. Marcar anade y borrar quita, y ninguna de
+  // las dos le hace nada a las demas: un trozo de chapa compartido entre el pilar
+  // y la puerta se queda de los dos.
+  const bit = 1 << sel, borra = $("#borra").checked;
+  let n = 0;
+  for (let i=0;i<NV;i++){
+    const j = i*F;
+    const dx=VERT[j]-g.p[0], dy=VERT[j+1]-g.p[1], dz=VERT[j+2]-g.p[2];
+    if (dx*dx+dy*dy+dz*dz > R2) continue;
+    // un brochazo no puede atravesar la chapa y marcar por dentro, ni saltar a la
+    // puerta del otro lado: solo lo que mira hacia donde miraba lo tocado
+    if (VERT[j+3]*g.n[0] + VERT[j+4]*g.n[1] + VERT[j+5]*g.n[2] < 0.25) continue;
+    const antes = PIEZAM[i];
+    PIEZAM[i] = borra ? (antes & ~bit) : (antes | bit);
+    if (PIEZAM[i] !== antes) n++;
+  }
+  if (n) subePiezaV();
+}
+
+/* CUANTA CHAPA MARCADA SE QUEDA FUERA DE LA CAJA, que es la unica forma de perder
+   vinilo que NO se ve en pantalla: la chapa sale gris y parece que la pieza «se
+   queda corta», sin decir por que. Es la misma cuenta del shader —hasta el giro—
+   pero parando en el rectangulo: lo de despues, el recorte del vinilo, ya se
+   estira solo. Con el paragolpes de un coche real salian 15.418 de 28.842. */
+function fueraDeCaja(k){
+  const p = PIEZAS[k];
+  if (!p || !meta || !PIEZAM) return 0;
+  const v = VISTAS.indexOf(p.vista), r = p.r, bit = 1 << k;
+  const mn = meta.min;
+  const tam = [meta.max[0]-mn[0], meta.max[1]-mn[1], meta.max[2]-mn[2]];
+  const g = (p.giro || 0) * Math.PI / 180;
+  const ejes = v <= 1 ? [tam[1], tam[2]] : (v <= 3 ? [tam[0], tam[2]] : [tam[1], tam[0]]);
+  let n = 0;
+  for (let i=0;i<NV;i++){
+    if (!(PIEZAM[i] & bit)) continue;
+    const j = i*F;
+    const t = [(VERT[j]-mn[0])/tam[0], (VERT[j+1]-mn[1])/tam[1], (VERT[j+2]-mn[2])/tam[2]];
+    let a, b;
+    if (v===0 || v===1){ a = t[1]; b = t[2]; }
+    else if (v===2 || v===3){ a = t[0]; b = t[2]; }
+    else { a = t[1]; b = t[0]; }
+    let s = (a-r[0])/Math.max(1e-5, r[1]-r[0]);
+    let u = (b-r[2])/Math.max(1e-5, r[3]-r[2]);
+    if (v===0 || v===3) s = 1-s;
+    if (v===4){ s = (r[3]-b)/Math.max(1e-5, r[3]-r[2]);
+                u = (r[1]-a)/Math.max(1e-5, r[1]-r[0]); }
+    if (Math.abs(g) > 0.0005){
+      const tx = ejes[0]*(r[1]-r[0]), ty = ejes[1]*(r[3]-r[2]);
+      const dx = (s-0.5)*tx, dy = (u-0.5)*ty;
+      const co = Math.cos(g), si = Math.sin(g);
+      s = (co*dx + si*dy)/Math.max(1e-5, tx) + 0.5;
+      u = (-si*dx + co*dy)/Math.max(1e-5, ty) + 0.5;
+    }
+    if (s<0 || s>1 || u<0 || u>1) n++;
+  }
+  return n;
+}
+
+function cuenta(){
+  let tot = 0, comp = 0;
+  for (let i=0;i<NV;i++){
+    const m = PIEZAM[i];
+    if (!m) continue;
+    tot++;
+    if (m & (m-1)) comp++;        // mas de un bit: chapa compartida
+  }
+  const mios = cuantos(sel), fuera = fueraDeCaja(sel);
+  $("#cuenta").innerHTML = mios + " vértices en esta pieza · " + tot
+    + " de " + NV + " marcados · " + comp + " compartidos con otra pieza"
+    + (fuera ? "<br><b style='color:#f0883e'>" + fuera + " de los " + mios
+               + " se salen de la caja de esta pieza</b> y por eso no se pintan: "
+               + "mueve los deslizadores hasta que llegue, o quita esa marca."
+             : "");
+  pinta_lista();
+}
+
+/* ---------- raton ---------- */
+let PINTANDO = false, brochando = false;
+lienzo.addEventListener("contextmenu", e => e.preventDefault());
+lienzo.addEventListener("pointerdown", e => {
+  lienzo.setPointerCapture(e.pointerId);
+  // PINTAR ES UN SELLO, NO UN TRAZO. Se hornea de una vez con la camara
+  // que hay puesta: arrastrar mientras se hornea daria una tira de calcos, que no
+  // es lo que se quiere y ademas quita el arrastre para mover la camara. Con el
+  // boton derecho se sigue girando, igual que al marcar chapa.
+  if (P3PINTA && e.button === 0){ horneaCalco(e); return; }
+  if (PINTANDO && e.button === 0){ brochando = true; ULT = 0; brochazo(e); return; }
+  arr = [e.clientX, e.clientY];
+  lienzo.classList.add("arrastra");
+});
+lienzo.addEventListener("pointermove", e => {
+  if (brochando){ brochazo(e); return; }
+  if (!arr) return;
+  yaw += (e.clientX-arr[0])*0.008; pitch += (e.clientY-arr[1])*0.006;
+  pitch = Math.max(-0.35, Math.min(1.25, pitch)); arr = [e.clientX, e.clientY];
+});
+addEventListener("pointerup", () => {
+  arr = null; lienzo.classList.remove("arrastra");
+  // el paso del historial es la PASADA entera, no cada brochazo
+  if (brochando){ brochando = false; cuenta(); apunta(false); }
+});
+lienzo.addEventListener("wheel", e => { e.preventDefault();
+  dist = Math.max(3.2, Math.min(22, dist * (1 + Math.sign(e.deltaY)*0.09))); }, {passive:false});
+
+/* ---------- controles ---------- */
+$("#pieza").onchange = e => { sel = +e.target.value; pinta_sliders(); cuenta(); subeU(); };
+$("#vista").onchange = e => { PIEZAS[sel].vista = e.target.value; pinta_sliders();
+                              subeU(); apunta(false); };
+$("#modo").onchange = subeU;
+$("#solo").onchange = subeU;
+$("#filo").onchange = subeU;
+$("#vel").oninput = e => { girando = +e.target.value; $("#velv").textContent = e.target.value; };
+$("#giro").oninput = e => ponGiro(+e.target.value);
+document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
+  const d = +b.dataset.g;
+  ponGiro(d === 0 ? 0 : (PIEZAS[sel].giro || 0) + d);
+});
+$("#sube").onclick = () => mueveOrden(+1);
+$("#baja").onclick = () => mueveOrden(-1);
+$("#deshace").onclick = () => vuelve(-1);
+$("#rehace").onclick = () => vuelve(+1);
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey){ e.preventDefault(); vuelve(-1); }
+  else if (k === "y" || (k === "z" && e.shiftKey)){ e.preventDefault(); vuelve(+1); }
+});
+$("#radio").oninput = () => { $("#vradio2").textContent = $("#radio").value + " cm"; };
+$("#pintar").onclick = () => {
+  PINTANDO = !PINTANDO;
+  $("#pintar").classList.toggle("on", PINTANDO);
+  $("#cajaPintar").classList.toggle("viva", PINTANDO);
+  $("#pintar").textContent = PINTANDO ? "Parar de marcar" : "Empezar a marcar";
+  lienzo.classList.toggle("brocha", PINTANDO);
+  // marcar mirando el diseno es marcar a ciegas: no se ve lo que ya esta marcado
+  if (PINTANDO && $("#modo").value === "0"){ $("#modo").value = "1"; }
+  subeU();
+};
+$("#limpiaEsta").onclick = () => {
+  const bit = 1 << sel;
+  for (let i=0;i<NV;i++) PIEZAM[i] &= ~bit;
+  subePiezaV(); cuenta(); apunta(false);
+};
+$("#limpiaTodo").onclick = () => { PIEZAM.fill(0); subePiezaV(); cuenta(); apunta(false); };
+$("#guarda").onclick = async () => {
+  const b = new Uint8Array(PIEZAM.buffer, 0, NV*4);
+  const r = await fetch("/api/piezas3d", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({modelo: MODELO, piezas: PIEZAS,
+                          pintado: aB64(b), vertices: NV, formato: 2})});
+  const d = await r.json();
+  $("#estado").textContent = d.ok ? "Guardado en " + d.ruta : ("No se pudo: " + d.error);
+};
+$("#reinicia").onclick = async () => {
+  // SOLO ESTA PIEZA. Un boton que devuelve las quince a la vez borra de un clic el
+  // trabajo de las otras catorce, y lo que se estaba corrigiendo era una.
+  const d = await (await fetch("/api/piezas3d?modelo=" + MODELO + "&defecto=1")).json();
+  const f = (d.piezas || []).find(x => x.slug === PIEZAS[sel].slug);
+  if (!f){ $("#estado").textContent = "Esa pieza no está en el punto de partida."; return; }
+  PIEZAS[sel].r = f.r.slice();
+  PIEZAS[sel].vista = f.vista;
+  PIEZAS[sel].giro = f.giro || 0;
+  pinta_sliders(); subeU(); apunta(false);
+  // lo marcado NO se toca: son horas de raton, y una caja se rehace en un minuto
+  $("#estado").textContent = "Caja de fábrica solo para " + nombre(PIEZAS[sel])
+    + " (sin guardar). Lo marcado sigue.";
+};
+
+/* ===================== PINTAR DIRECTO SOBRE EL COCHE ======================
+   Es lo que arregla las juntas desde el 3D.
+
+   EL PROBLEMA, medido: una pegatina de 700 px puesta en el mapa cae
+   sobre 10 piezas y **solo sobrevive el 42 %**. El resto muere en los huecos del
+   atlas — el hueco entre la puerta y el faldon, el trozo que en el despiece de
+   Tesla no es de nadie—. Colocando en el mapa no hay forma de evitarlo, porque el
+   mapa no sabe que dos trozos separados en el atlas estan pegados en el coche.
+
+   LA SOLUCION ES AL REVES: se coloca en el COCHE y se hornea al mapa. Se proyecta
+   un calco desde la camara —proyeccion plana, como un proyector de diapositivas—,
+   y para cada triangulo de la chapa se mira DONDE cae ese triangulo en el atlas.
+   Como cada trozo va a su sitio del atlas por separado, el calco cruza la junta
+   sin enterarse: en el coche es continuo y en el mapa sale partido en tantos
+   trozos como piezas toque, cada uno en su cajon.
+
+   POR TRIANGULOS Y NO POR VERTICES, y eso no es un detalle: salpicando el vertice
+   quedan huecos entre punto y punto —el mismo fallo que dejaba RAYAS en el AO—.
+   Rellenando el triangulo entero en el atlas, la mancha sale maciza.
+
+   LO QUE SALE ES UNA CAPA `imagen` NORMAL, del tamano del atlas. No hay formato
+   nuevo, no hay clase nueva: se puede mover, bajarle la transparencia, ocultarla
+   con el ojo o borrarla, como cualquier otra capa.                             */
+
+const LADO_ATLAS = 1024;
+let P3 = null;            // el lienzo del calco horneado (Uint8ClampedArray RGBA)
+let P3N = 0;              // cuantos pixeles lleva pintados, para poder decirlo
+let CALCO = null;         // {dat, w, h} la imagen del calco, ya rasterizada
+
+function p3Caja(){
+  if (!$("#p3caja")){
+    $("#cajaPintar").insertAdjacentHTML("afterend", `
+      <div class="caja" id="p3caja">
+        <h2>Pintar sobre el coche</h2>
+        <button id="p3on">Empezar a pintar</button>
+        <p class="n" style="margin:8px 0 0">Con esto activo, <b>haz clic sobre el
+          coche</b> y el calco se proyecta desde donde estás mirando y se
+          <b>hornea al mapa</b>. Cruza las juntas sin cortarse: eso es lo que no se
+          puede hacer colocando en el mapa. La cámara se sigue girando arrastrando.</p>
+        <label>Qué se pinta</label>
+        <select id="p3que">
+          <option value="brocha">Mancha de color</option>
+          <option value="imagen">Una imagen mía</option>
+        </select>
+        <input type="file" id="p3fich" accept="image/*" style="display:none">
+        <div class="fila" style="margin-top:6px">
+          <input type="color" id="p3color" value="#ff2d6f" style="flex:0 0 46px">
+          <span class="n" style="flex:1">color de la mancha</span>
+        </div>
+        <label>Tamaño en pantalla <span id="p3vlado" class="n"></span></label>
+        <input type="range" id="p3lado" min="40" max="600" value="220">
+        <label>Borde suave <span id="p3vsuave" class="n"></span></label>
+        <input type="range" id="p3suave" min="0" max="100" value="35">
+        <div class="fila" style="margin-top:10px">
+          <button class="pri" id="p3manda">Añadirlo a la receta</button>
+          <button id="p3borra">Empezar de cero</button>
+        </div>
+        <div class="fila" style="margin-top:6px">
+          <button id="p3baja">Descargar la receta</button>
+        </div>
+        <p class="n" id="p3dice" style="margin:8px 0 0"></p>
+      </div>`);
+    $("#p3lado").oninput = () => {
+      $("#p3vlado").textContent = $("#p3lado").value + " px"; };
+    $("#p3suave").oninput = () => {
+      $("#p3vsuave").textContent = $("#p3suave").value + "%"; };
+    $("#p3lado").dispatchEvent(new Event("input"));
+    $("#p3suave").dispatchEvent(new Event("input"));
+    $("#p3que").onchange = () => {
+      if ($("#p3que").value === "imagen") $("#p3fich").click();
+      else CALCO = null;
+    };
+    $("#p3fich").onchange = async () => {
+      const f = $("#p3fich").files[0];
+      if (!f) return;
+      const im = await carga(URL.createObjectURL(f));
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const x = c.getContext("2d");
+      // se encaja ENTERA y centrada, no estirada: una imagen deformada en el
+      // coche parece un fallo de la proyeccion y no lo es
+      const e = Math.min(256/im.width, 256/im.height);
+      const w = im.width*e, h = im.height*e;
+      x.drawImage(im, (256-w)/2, (256-h)/2, w, h);
+      CALCO = x.getImageData(0, 0, 256, 256);
+      p3Dice("Imagen cargada. Haz clic sobre el coche.");
+    };
+    $("#p3on").onclick = () => {
+      P3PINTA = !P3PINTA;
+      $("#p3on").classList.toggle("on", P3PINTA);
+      $("#p3caja").classList.toggle("viva", P3PINTA);
+      $("#p3on").textContent = P3PINTA ? "Parar de pintar" : "Empezar a pintar";
+      lienzo.classList.toggle("brocha", P3PINTA);
+      // pintar mirando el mapa de piezas es pintar a ciegas: no se ve el diseno
+      if (P3PINTA && $("#modo").value !== "0"){ $("#modo").value = "0"; subeU(); }
+    };
+    $("#p3borra").onclick = () => { P3 = null; P3N = 0; p3Dice("Calco vacío."); };
+    $("#p3manda").onclick = anadeALaReceta;
+    $("#p3baja").onclick = descargaReceta;
+  }
+}
+let P3PINTA = false;
+const p3Dice = t => { const e = $("#p3dice"); if (e) e.textContent = t; };
+
+/* el calco: o la imagen cargada, o una mancha redonda del color elegido */
+function calcoAhora(){
+  if ($("#p3que").value === "imagen" && CALCO) return CALCO;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d");
+  const col = $("#p3color").value;
+  const suave = (+$("#p3suave").value || 0) / 100;
+  const g = x.createRadialGradient(64, 64, 64*(1-suave)*0.98, 64, 64, 64);
+  g.addColorStop(0, col);
+  // el borde se apaga en el ALFA, no hacia el negro: hacia un color, la mancha
+  // saldria con un halo oscuro sobre cualquier fondo claro
+  g.addColorStop(1, col + "00");
+  x.fillStyle = g;
+  x.beginPath(); x.arc(64, 64, 64, 0, 7); x.fill();
+  return x.getImageData(0, 0, 128, 128);
+}
+
+/* mapea(punto del coche) -> pixel del atlas. Es la MISMA cuenta del shader y la
+   misma de `vista._al_atlas` en Python. Tres implementaciones de lo mismo son tres
+   sitios donde desincronizarse, y por eso las tres llevan escrito que lo son: si
+   se toca una, se tocan las tres. Aqui hace falta en JS porque el horneado pasa
+   en la CPU — la tarjeta no puede escribir en un PNG que hay que subir. */
+const DIR_DE = [[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,1]];   // `dir_de` del shader
+
+function alAtlas(px, py, pz2, nx, ny, nz, marca, pmk){
+  if (!meta) return null;
+  const mn = meta.min;
+  const tam = [meta.max[0]-mn[0], meta.max[1]-mn[1], meta.max[2]-mn[2]];
+  const t = [(px-mn[0])/tam[0], (py-mn[1])/tam[1], (pz2-mn[2])/tam[2]];
+  const hayN = nx !== undefined;
+
+  // LA CHAPA TIENE QUE MIRAR HACIA DONDE PROYECTA LA PIEZA. Sin esta linea, un
+  // punto del costado DERECHO entra igual de bien en el rectangulo del IZQUIERDO:
+  // las vistas «der» e «izq» reparten por (y, z) y el eje X no aparece en la cuenta,
+  // asi que los dos costados son el mismo punto. Medido: un solo sello caia
+  // en `lateral_izq`, `puerta_del_izq`, `pilar_izq` y `puerta_tras_izq` mirando el
+  // coche por la derecha. El shader ya lo hacia —su `dot(N, dir_de(...)) < 0.15`— y
+  // aqui faltaba: dos implementaciones de la misma cuenta que se habian separado.
+  const encara = (v) => {
+    if (!hayN) return true;
+    const d = DIR_DE[v] || DIR_DE[4];
+    return nx*d[0] + ny*d[1] + nz*d[2] >= 0.15;
+  };
+
+  const vuelta = (entra) => {
+    let mejorZ = -1e9, res = null;
+    for (let k=0;k<PIEZAS.length && k<MAXP;k++){
+      const p = PIEZAS[k], f = FICHAS[p.slug];
+      if (!f) continue;
+      const v = VISTAS.indexOf(p.vista), r = p.r;
+      if (r[1]-r[0] < 1e-4 || r[3]-r[2] < 1e-4) continue;
+      if (!entra(k, v)) continue;
+      let a, b;
+      if (v===0 || v===1){ a = t[1]; b = t[2]; }
+      else if (v===2 || v===3){ a = t[0]; b = t[2]; }
+      else { a = t[1]; b = t[0]; }
+      let s = (a-r[0])/Math.max(1e-5, r[1]-r[0]);
+      let u = (b-r[2])/Math.max(1e-5, r[3]-r[2]);
+      if (v===0 || v===3) s = 1-s;
+      if (v===4){ s = (r[3]-b)/Math.max(1e-5, r[3]-r[2]);
+                  u = (r[1]-a)/Math.max(1e-5, r[1]-r[0]); }
+      const g = (p.giro || 0) * Math.PI / 180;
+      if (Math.abs(g) > 0.0005){
+        const ejes = v <= 1 ? [tam[1], tam[2]] : (v <= 3 ? [tam[0], tam[2]] : [tam[1], tam[0]]);
+        const tx = ejes[0]*(r[1]-r[0]), ty = ejes[1]*(r[3]-r[2]);
+        const dx = (s-0.5)*tx, dy = (u-0.5)*ty;
+        const co = Math.cos(g), si = Math.sin(g);
+        s = (co*dx + si*dy)/Math.max(1e-5, tx) + 0.5;
+        u = (-si*dx + co*dy)/Math.max(1e-5, ty) + 0.5;
+      }
+      if (s<0 || s>1 || u<0 || u>1) continue;
+      const q = 1-u, pp = s;
+      const gg = Math.round((((f.rot % 360) + 360) % 360) / 90) % 4;
+      let P, Q;
+      if (gg===0){ P=pp; Q=q; }
+      else if (gg===1){ P=1-q; Q=pp; }
+      else if (gg===2){ P=1-pp; Q=1-q; }
+      else { P=q; Q=1-pp; }
+      const c = f.caja;
+      const ax = c[0] + P*(c[2]-c[0]);
+      const ay = c[1] + Q*(c[3]-c[1]);
+      if (ax<0 || ax>=LADO_ATLAS || ay<0 || ay>=LADO_ATLAS) continue;
+      const z = (p.orden != null ? p.orden : 0);
+      if (z > mejorZ){ mejorZ = z; res = {x: ax, y: ay, id: f.id}; }
+    }
+    return res;
+  };
+
+  // LAS MISMAS DOS VUELTAS DEL SHADER, y en el mismo orden. Primero las piezas que
+  // se hayan marcado a mano en ese vertice, que mandan sobre el reparto por
+  // rectangulo. Si ninguna de esas llega hasta ahi, lo coge quien lo cubra —y
+  // en esa segunda vuelta el shader tampoco mira `pmk`, asi que aqui tampoco.
+  if (marca){
+    const r1 = vuelta(k => (marca & (1<<k)) !== 0);
+    if (r1) return r1;
+    return vuelta((k, v) => !(marca & (1<<k)) && encara(v));
+  }
+  // sin marca manda el rectangulo, y una pieza CON chapa marcada ya no reparte
+  return vuelta((k, v) => !(pmk & (1<<k)) && encara(v));
+}
+
+/* EL HORNEADO. Un clic = un calco proyectado desde donde esta la camara.
+
+   VA EN DOS PASADAS, Y LA PRIMERA NO ES OPCIONAL. Sin ella el calco ATRAVIESA el
+   coche: que el triangulo mire a la camara no basta, porque la chapa del otro
+   costado tambien mira hacia aqui —desde dentro— y cae justo debajo del cursor. La
+   primera version lo hacia asi, y un solo sello cogio 216.979 triangulos y pinto a
+   la vez el retrovisor izquierdo Y el derecho. Y mi prueba lo dio por bueno, porque
+   yo habia llamado a eso «cruzar la junta»: el numero era correcto y la etiqueta
+   mentia, otra vez.
+
+   Asi que hay z-buffer, como en cualquier rasterizador. Pasada 1: a que distancia
+   esta lo mas CERCA en cada pixel del calco. Pasada 2: solo se pinta lo que esta a
+   esa distancia. La 1 es barata —no pregunta al atlas— y ademas descarta el grueso
+   de los triangulos antes de la parte cara. */
+function horneaCalco(ev){
+  if (!VERT || !meta) return;
+  const t0 = performance.now();
+  const r = lienzo.getBoundingClientRect();
+  const cx = ev.clientX - r.left, cy = ev.clientY - r.top;
+  const lado = +$("#p3lado").value || 220;
+  const x0 = cx - lado/2, y0 = cy - lado/2;
+
+  // la MVP de este fotograma, rehecha con la camara de ahora. No se guarda de
+  // `dibuja` a proposito: una copia que hay que acordarse de refrescar es una
+  // copia que un dia se queda vieja.
+  const M = mat(mira(CAM.ojo, {x:CAM.x, y:CAM.y, z:CAM.z}),
+                persp(CAM.fov, r.width/r.height, 0.4, 90));
+  // [u, v, distancia] en coordenadas del CALCO (0..1). La distancia es la `w` del
+  // recorte, o sea a lo largo del eje de la camara: comparable entre triangulos,
+  // que es lo unico que hace falta para saber quien tapa a quien.
+  const proy = (i) => {
+    const x = VERT[i], y = VERT[i+1], z = VERT[i+2];
+    const cw = M[3]*x + M[7]*y + M[11]*z + M[15];
+    if (cw <= 1e-6) return null;
+    const ndx = (M[0]*x + M[4]*y + M[8]*z + M[12]) / cw;
+    const ndy = (M[1]*x + M[5]*y + M[9]*z + M[13]) / cw;
+    return [(((ndx*0.5+0.5)*r.width) - x0) / lado,
+            (((1-(ndy*0.5+0.5))*r.height) - y0) / lado, cw];
+  };
+  const daLaCara = (k) => {
+    const i0 = IDX[k]*F;
+    return VERT[i0+3]*(CAM.ojo[0]-VERT[i0]) + VERT[i0+4]*(CAM.ojo[1]-VERT[i0+1])
+         + VERT[i0+5]*(CAM.ojo[2]-VERT[i0+2]) > 0;
+  };
+
+  const I = IDX;
+  const Z = new Float32Array(lado*lado).fill(1e9);
+  const P = [null, null, null];
+  // QUE PIEZAS TIENEN CHAPA MARCADA A MANO, en una sola mascara. Es el `pmk` del
+  // shader, y hace falta por lo mismo: una pieza marcada ya no reparte por
+  // rectangulo, asi que un vertice sin marca no puede acabar en su cajon. Sin esto
+  // el calco se hornearia en un trozo del atlas que el coche no enseña — pintura
+  // que se pierde sin decir nada, que es el peor fallo de todos.
+  let PMK = 0;
+  for (let i=0;i<NV;i++) PMK |= PIEZAM[i];
+
+  // ---- pasada 1: quien esta delante en cada pixel del calco
+  for (let k=0;k<I.length;k+=3){
+    if (!daLaCara(k)) continue;
+    let bien = true;
+    for (let j=0;j<3;j++){
+      const p = proy(I[k+j]*F);
+      if (!p || p[0] < -0.3 || p[0] > 1.3 || p[1] < -0.3 || p[1] > 1.3){
+        bien = false; break;
+      }
+      P[j] = p;
+    }
+    if (bien) zTri(P[0], P[1], P[2], Z, lado);
+  }
+
+  // ---- pasada 2: pintar solo lo que esta a esa distancia
+  const cal = calcoAhora();
+  if (!P3) P3 = new Uint8ClampedArray(LADO_ATLAS*LADO_ATLAS*4);
+  let tris = 0, pix = 0;
+  const A = [{},{},{}];
+  for (let k=0;k<I.length;k+=3){
+    if (!daLaCara(k)) continue;
+    let bien = true;
+    for (let j=0;j<3;j++){
+      const p = proy(I[k+j]*F);
+      if (!p || p[0] < -0.3 || p[0] > 1.3 || p[1] < -0.3 || p[1] > 1.3){
+        bien = false; break;
+      }
+      P[j] = p;
+    }
+    if (!bien) continue;
+    // DESCARTE BARATO ANTES DE LA PARTE CARA: si los tres vertices estan mas lejos
+    // que lo que hay delante, el triangulo esta tapado y no hace falta preguntarle
+    // al atlas donde cae. Es lo que hace que la pasada 2 salga mas barata que la
+    // primera version entera, aunque ahora haya dos.
+    let tapado = !self.P3SINZ;
+    for (let j=0;j<3;j++){
+      const zx = Math.min(lado-1, Math.max(0, (P[j][0]*lado)|0));
+      const zy = Math.min(lado-1, Math.max(0, (P[j][1]*lado)|0));
+      if (P[j][2] <= Z[zy*lado + zx] * P3SESGO_R + P3SESGO_M){ tapado = false; break; }
+    }
+    if (tapado) continue;
+    for (let j=0;j<3;j++){
+      const iv = I[k+j], ij = iv*F;
+      // con la NORMAL y con lo marcado a mano, que es lo que hace el shader. Sin
+      // los dos, el atlas elige el cajon equivocado y la mancha sale en otro sitio.
+      const at = alAtlas(VERT[ij], VERT[ij+1], VERT[ij+2],
+                         VERT[ij+3], VERT[ij+4], VERT[ij+5], PIEZAM[iv], PMK);
+      if (!at){ bien = false; break; }
+      A[j] = {x: at.x, y: at.y, id: at.id, u: P[j][0], v: P[j][1], z: P[j][2]};
+    }
+    if (!bien) continue;
+    // LOS TRES VERTICES, EN LA MISMA PIEZA. Un triangulo a caballo de dos piezas
+    // cae en dos cajones distintos del atlas, y rellenarlo pintaria una raya que
+    // cruza el mapa de un cajon al otro. Se salta, y el pelo que deja se cierra
+    // con la dilatacion de dos pixeles del final.
+    if (A[0].id !== A[1].id || A[1].id !== A[2].id) continue;
+    pix += pintaTriAtlas(A[0], A[1], A[2], cal, Z, lado);
+    tris++;
+  }
+  P3N += pix;
+  p3Dice(tris + " triángulos horneados · " + pix + " píxeles del mapa · "
+         + Math.round(performance.now()-t0) + " ms. "
+         + (P3N ? "«Añadirlo a la receta» lo mete como capa." : ""));
+  if (!tris) p3Dice("Ahí no hay chapa de ninguna pieza. Prueba sobre el coche.");
+  verCalco();
+}
+
+/* pasada 1: el triangulo en coordenadas del calco, guardando la distancia minima */
+function zTri(a, b, c, Z, lado){
+  const ax=a[0]*lado, ay=a[1]*lado, bx=b[0]*lado, by=b[1]*lado;
+  const cx=c[0]*lado, cy=c[1]*lado;
+  const minx = Math.max(0, Math.floor(Math.min(ax,bx,cx)));
+  const maxx = Math.min(lado-1, Math.ceil(Math.max(ax,bx,cx)));
+  const miny = Math.max(0, Math.floor(Math.min(ay,by,cy)));
+  const maxy = Math.min(lado-1, Math.ceil(Math.max(ay,by,cy)));
+  const det = (by-cy)*(ax-cx) + (cx-bx)*(ay-cy);
+  if (Math.abs(det) < 1e-9) return;
+  for (let y=miny; y<=maxy; y++){
+    for (let x=minx; x<=maxx; x++){
+      const l1 = ((by-cy)*(x+0.5-cx) + (cx-bx)*(y+0.5-cy)) / det;
+      const l2 = ((cy-ay)*(x+0.5-cx) + (ax-cx)*(y+0.5-cy)) / det;
+      const l3 = 1 - l1 - l2;
+      if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+      const z = l1*a[2] + l2*b[2] + l3*c[2];
+      const i = y*lado + x;
+      if (z < Z[i]) Z[i] = z;
+    }
+  }
+}
+
+/* EL MARGEN DE LA PRUEBA DE PROFUNDIDAD, y por que es TAN ancho.
+
+   A 7,2 m son 17 cm, y parece una barbaridad. Lo baje a 4,9 cm con una cuenta que
+   sonaba bien —el tamano de un pixel por la pendiente de la chapa—. Lo MEDIDO dice
+   otra cosa: en el costado que se ve hay 1.147 triangulos entre 2 y 5 cm por detras
+   de lo mas cercano, 574 entre 5 y 10 y 516 entre 10 y 17. No es ruido de calculo:
+   es que un coche lleva chapa a capas —el cristal delante del pilar, el faldon
+   delante del bajo, el arco de rueda, el aleron sobre el porton— y el panel de
+   detras SE VE igual.
+
+   Con 4,9 cm el sello dejaba de caer donde se pincha. El A/B con la misma camara y
+   sin volver a hornear: 24.591 px de mancha en su sitio con 17 cm, contra 12.249 px
+   desplazados 200 px con 4,9. Y afinar el z-buffer cuatro veces no movio el
+   histograma ni un tramo, asi que tampoco era falta de resolucion.
+
+   Se queda el margen ancho porque es el que hace bien lo principal. Lo que se cuela
+   por el —una tira en el montante de enfrente— se mide y se cuenta, no se tapa.
+
+   `P3SINZ` esta para la PRUEBA: puesto a true apaga el descarte y deja medir cuanto
+   sirve la prueba de profundidad, en vez de suponerlo. Una comprobacion que nunca ha
+   visto el fallo no prueba su ausencia. */
+const P3SESGO_R = 1.02, P3SESGO_M = 0.03;
+
+/* pasada 2: rellena el triangulo EN EL ATLAS interpolando la coordenada del calco,
+   y descartando PIXEL A PIXEL lo que esta detras de otra chapa. Pixel a pixel y no
+   por triangulo entero porque uno puede estar medio visible —el borde de un
+   retrovisor por delante de la puerta— y decidirlo de golpe dejaria medias lunas. */
+function pintaTriAtlas(a, b, c, cal, Z, lado){
+  const minx = Math.max(0, Math.floor(Math.min(a.x,b.x,c.x)));
+  const maxx = Math.min(LADO_ATLAS-1, Math.ceil(Math.max(a.x,b.x,c.x)));
+  const miny = Math.max(0, Math.floor(Math.min(a.y,b.y,c.y)));
+  const maxy = Math.min(LADO_ATLAS-1, Math.ceil(Math.max(a.y,b.y,c.y)));
+  const det = (b.y-c.y)*(a.x-c.x) + (c.x-b.x)*(a.y-c.y);
+  if (Math.abs(det) < 1e-9) return 0;
+  let n = 0;
+  for (let y=miny; y<=maxy; y++){
+    for (let x=minx; x<=maxx; x++){
+      const l1 = ((b.y-c.y)*(x+0.5-c.x) + (c.x-b.x)*(y+0.5-c.y)) / det;
+      const l2 = ((c.y-a.y)*(x+0.5-c.x) + (a.x-c.x)*(y+0.5-c.y)) / det;
+      const l3 = 1 - l1 - l2;
+      if (l1 < -0.002 || l2 < -0.002 || l3 < -0.002) continue;
+      const u = l1*a.u + l2*b.u + l3*c.u;
+      const v = l1*a.v + l2*b.v + l3*c.v;
+      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+      // LA PRUEBA DE PROFUNDIDAD, pixel a pixel, Y ESTE ES EL FILTRO QUE MANDA. Va
+      // pixel a pixel y no por triangulo porque uno puede estar medio tapado —el
+      // borde de un retrovisor por delante de la puerta— y decidirlo de golpe
+      // dejaria medias lunas. El margen y sus numeros, en `P3SESGO_R`, arriba.
+      const z = l1*a.z + l2*b.z + l3*c.z;
+      const zx = Math.min(lado-1, Math.max(0, (u*lado)|0));
+      const zy = Math.min(lado-1, Math.max(0, (v*lado)|0));
+      if (!self.P3SINZ && z > Z[zy*lado + zx] * P3SESGO_R + P3SESGO_M) continue;
+      const sx = Math.min(cal.width-1, (u*cal.width)|0);
+      const sy = Math.min(cal.height-1, (v*cal.height)|0);
+      const si = (sy*cal.width + sx)*4;
+      const al = cal.data[si+3];
+      if (!al) continue;
+      const di = (y*LADO_ATLAS + x)*4;
+      // «over» normal: lo que ya hubiera del mismo calco no se pisa a lo bruto
+      const ai = P3[di+3];
+      if (al >= ai){
+        P3[di] = cal.data[si]; P3[di+1] = cal.data[si+1];
+        P3[di+2] = cal.data[si+2]; P3[di+3] = al;
+        if (!ai) n++;
+      }
+    }
+  }
+  return n;
+}
+
+/* el calco horneado se enseña en pequeno dentro del propio panel, para ver que lo
+   que se ha pintado es lo que se creia. Sin esto, entre el clic y la receta no hay
+   ninguna prueba. */
+function verCalco(){
+  if (!P3) return;
+  let c = $("#p3ver");
+  if (!c){
+    $("#p3dice").insertAdjacentHTML("beforebegin",
+      '<canvas id="p3ver" width="1024" height="1024" '
+      + 'style="width:100%;margin-top:8px;border:1px solid var(--b);'
+      + 'border-radius:6px;background:#0a0d12"></canvas>');
+    c = $("#p3ver");
+  }
+  c.getContext("2d").putImageData(new ImageData(P3, LADO_ATLAS, LADO_ATLAS), 0, 0);
+}
+
+/* DILATAR DOS PIXELES antes de mandarlo. Los triangulos a caballo de dos piezas
+   se saltan al hornear, y eso deja un pelo transparente por las juntas del atlas.
+   Dos pixeles lo cierran sin engordar la mancha de forma visible. */
+function dilata(dat){
+  const out = new Uint8ClampedArray(dat);
+  for (let paso=0; paso<2; paso++){
+    const src = new Uint8ClampedArray(out);
+    for (let y=1; y<LADO_ATLAS-1; y++){
+      for (let x=1; x<LADO_ATLAS-1; x++){
+        const i = (y*LADO_ATLAS + x)*4;
+        if (src[i+3]) continue;
+        let mejor = 0, mi = -1;
+        for (const [dy,dx] of [[0,1],[0,-1],[1,0],[-1,0]]){
+          const j = ((y+dy)*LADO_ATLAS + (x+dx))*4;
+          if (src[j+3] > mejor){ mejor = src[j+3]; mi = j; }
+        }
+        if (mi >= 0){
+          out[i] = src[mi]; out[i+1] = src[mi+1];
+          out[i+2] = src[mi+2]; out[i+3] = mejor;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/* AÑADIRLO A LA RECETA. El PNG se sube a `refs/` por su hash —igual que cualquier
+   imagen propia— y la capa se mete en la receta de `localStorage`. Otra pestaña
+   del mismo origen la recoge por el evento `storage`; aqui se vuelve a pedir la
+   vista previa para verla puesta en el coche. Sin receta abierta, se empieza una
+   con el modelo de la malla. */
+async function anadeALaReceta(){
+  if (!P3 || !P3N) return p3Dice("Todavía no has pintado nada.");
+  const c = document.createElement("canvas");
+  c.width = c.height = LADO_ATLAS;
+  c.getContext("2d").putImageData(
+    new ImageData(dilata(P3), LADO_ATLAS, LADO_ATLAS), 0, 0);
+  const datos = c.toDataURL("image/png");
+  try {
+    const r = await fetch("/api/sube", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({datos: datos})});
+    const d = await r.json();
+    if (!d.ok) return p3Dice("No se pudo subir: " + (d.error || ""));
+    const rec = JSON.parse(localStorage.getItem("wrap_receta") || "null")
+      || {modelo: MODELO, fondo: {tipo: "color", color: "#1b2430"}, zonas: {}, pegatinas: []};
+    rec.pegatinas = rec.pegatinas || [];
+    rec.pegatinas.push({clase:"imagen", img:d.k, nombre:"Pintado en el 3D",
+                        x:512, y:512, lado_px:LADO_ATLAS, auto:false});
+    localStorage.setItem("wrap_receta", JSON.stringify(rec));
+    RECETA = rec;
+    P3 = null; P3N = 0;
+    await cargaTexturas();
+    p3Dice("Añadido a la receta como capa «Pintado en el 3D». «Descargar la receta» "
+           + "la guarda; `python componer.py receta.json` saca el PNG.");
+  } catch(e){ p3Dice("No se pudo añadir: " + e.message); }
+}
+
+/* la receta que se esta viendo, como fichero JSON */
+function descargaReceta(){
+  if (!RECETA) return p3Dice("No hay receta abierta.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(RECETA, null, 1)],
+                                        {type: "application/json"}));
+  a.download = "receta_" + (RECETA.modelo || "wrap") + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+(async () => {
+  try {
+    if (!gl) return;
+    if (!await cargaMalla()) return;
+    await cargaTexturas();
+    await cargaPiezas();
+    $("#radio").dispatchEvent(new Event("input"));
+    p3Caja();
+    subeU();
+    apunta(false);            // el punto de partida es el primer paso del historial
+    dibuja();
+  } catch(e){ $("#err").textContent = e.message; }
+})();
+</script>
+</body>
+</html>

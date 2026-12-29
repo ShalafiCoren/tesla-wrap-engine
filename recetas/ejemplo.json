@@ -1,0 +1,23 @@
+{
+ "modelo": "demo",
+ "fondo": {"tipo": "degradado", "color": "#0b1f3a", "color2": "#0e6e74", "angulo": 90},
+ "zonas": {
+  "capo": {"tipo": "color", "color": "#f2a007"},
+  "morro": {"tipo": "color", "color": "#14171c"},
+  "puerta_del_izq": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_izq"},
+  "puerta_tras_izq": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_izq"},
+  "puerta_del_der": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_der"},
+  "puerta_tras_der": {"tipo": "degradado", "color": "#f2a007", "color2": "#d6371e", "desde": "morro", "grupo": "costado_der"},
+  "porton": {"tipo": "degradado", "paradas": [[0, "#0b1f3a"], [0.5, "#f2a007"], [1, "#0b1f3a"]], "angulo": 0},
+  "paragolpes_tras": {"tipo": "color", "color": "#14171c"}
+ },
+ "pegatinas": [
+  {"clase": "forma", "figura": "rectangulo", "color": "#ffffff", "en": "costados",
+   "x_cm": 240, "y_cm": 62, "cm": 300, "alto_pc": 6, "nombre": "franja que cruza las puertas"},
+  {"clase": "forma", "figura": "estrella", "color": "#ffffff", "en": "costados",
+   "x_cm": 180, "y_cm": 82, "cm": 26, "nombre": "estrella en la puerta delantera"},
+  {"clase": "numero", "texto": "7", "color_texto": "#14171c", "color_contorno": "#ffffff",
+   "x": 512, "y": 242, "lado_px": 150, "nombre": "dorsal del capo"},
+  {"clase": "forma", "figura": "damero", "x": 512, "y": 832, "lado_px": 110, "nombre": "damero del porton"}
+ ]
+}

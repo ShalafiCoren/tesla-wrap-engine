@@ -1,0 +1,214 @@
+{
+ "modelo": "demo",
+ "lado": 1024,
+ "zonas": [
+  {
+   "id": 1,
+   "area": 36369,
+   "caja": [
+    332,
+    30,
+    693,
+    131
+   ],
+   "cx": 512.0,
+   "cy": 80.0,
+   "slug": "morro",
+   "titulo": "Morro (paragolpes delantero)",
+   "rot": 180,
+   "pct": 10.6
+  },
+  {
+   "id": 2,
+   "area": 15661,
+   "caja": [
+    166,
+    100,
+    255,
+    277
+   ],
+   "cx": 210.0,
+   "cy": 188.0,
+   "slug": "aleta_del_izq",
+   "titulo": "Aleta delantera izquierda",
+   "rot": 90,
+   "pct": 4.5
+  },
+  {
+   "id": 3,
+   "area": 15661,
+   "caja": [
+    769,
+    100,
+    858,
+    277
+   ],
+   "cx": 813.0,
+   "cy": 188.0,
+   "slug": "aleta_del_der",
+   "titulo": "Aleta delantera derecha",
+   "rot": 270,
+   "pct": 4.5
+  },
+  {
+   "id": 4,
+   "area": 58417,
+   "caja": [
+    364,
+    144,
+    661,
+    341
+   ],
+   "cx": 512.0,
+   "cy": 242.0,
+   "slug": "capo",
+   "titulo": "Capó",
+   "rot": 180,
+   "pct": 17.0
+  },
+  {
+   "id": 5,
+   "area": 27121,
+   "caja": [
+    60,
+    300,
+    201,
+    493
+   ],
+   "cx": 130.0,
+   "cy": 396.0,
+   "slug": "puerta_del_izq",
+   "titulo": "Puerta delantera izquierda",
+   "rot": 90,
+   "pct": 7.9
+  },
+  {
+   "id": 6,
+   "area": 27121,
+   "caja": [
+    823,
+    300,
+    964,
+    493
+   ],
+   "cx": 893.0,
+   "cy": 396.0,
+   "slug": "puerta_del_der",
+   "titulo": "Puerta delantera derecha",
+   "rot": 270,
+   "pct": 7.9
+  },
+  {
+   "id": 7,
+   "area": 24865,
+   "caja": [
+    68,
+    502,
+    209,
+    679
+   ],
+   "cx": 138.0,
+   "cy": 590.0,
+   "slug": "puerta_tras_izq",
+   "titulo": "Puerta trasera izquierda",
+   "rot": 90,
+   "pct": 7.2
+  },
+  {
+   "id": 8,
+   "area": 24865,
+   "caja": [
+    815,
+    502,
+    956,
+    679
+   ],
+   "cx": 885.0,
+   "cy": 590.0,
+   "slug": "puerta_tras_der",
+   "titulo": "Puerta trasera derecha",
+   "rot": 270,
+   "pct": 7.2
+  },
+  {
+   "id": 9,
+   "area": 31513,
+   "caja": [
+    38,
+    690,
+    167,
+    935
+   ],
+   "cx": 102.0,
+   "cy": 812.0,
+   "slug": "lateral_izq",
+   "titulo": "Faldón y aleta trasera izquierda",
+   "rot": 90,
+   "pct": 9.2
+  },
+  {
+   "id": 10,
+   "area": 31513,
+   "caja": [
+    857,
+    690,
+    986,
+    935
+   ],
+   "cx": 921.0,
+   "cy": 812.0,
+   "slug": "lateral_der",
+   "titulo": "Faldón y aleta trasera derecha",
+   "rot": 270,
+   "pct": 9.2
+  },
+  {
+   "id": 11,
+   "area": 22777,
+   "caja": [
+    364,
+    794,
+    661,
+    871
+   ],
+   "cx": 512.0,
+   "cy": 832.0,
+   "slug": "porton",
+   "titulo": "Portón trasero",
+   "rot": 0,
+   "pct": 6.6
+  },
+  {
+   "id": 12,
+   "area": 4957,
+   "caja": [
+    364,
+    882,
+    661,
+    899
+   ],
+   "cx": 512.0,
+   "cy": 890.0,
+   "slug": "moldura_tras",
+   "titulo": "Moldura bajo el portón",
+   "rot": 0,
+   "pct": 1.4
+  },
+  {
+   "id": 13,
+   "area": 23373,
+   "caja": [
+    332,
+    908,
+    693,
+    973
+   ],
+   "cx": 512.0,
+   "cy": 940.0,
+   "slug": "paragolpes_tras",
+   "titulo": "Paragolpes trasero",
+   "rot": 0,
+   "pct": 6.8
+  }
+ ]
+}

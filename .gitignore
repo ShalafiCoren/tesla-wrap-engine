@@ -1,0 +1,27 @@
+__pycache__/
+*.pyc
+
+# what the engine writes while you work
+salidas/
+capas/
+refs/
+malla/piezas_*.json
+
+# car templates are not part of this project (see plantillas/README.md)
+plantillas/*
+!plantillas/plantilla_demo.png
+!plantillas/README.md
+
+# files that zonas.py and malla3d.py make from those templates and meshes
+zonas/*
+!zonas/mapa_demo.png
+!zonas/zonas_demo.json
+malla/*
+!malla/demo.bin
+!malla/demo.json
+hojas/*
+!hojas/demo.npz
+
+# your own fonts
+fuentes/*
+!fuentes/README.md
